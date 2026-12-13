@@ -1,0 +1,35 @@
+{
+  "name": "jotxt",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A keyboard-first plain-text jotting pad for the terminal",
+  "license": "MIT",
+  "type": "module",
+  "module": "index.tsx",
+  "scripts": {
+    "start": "bun index.tsx",
+    "test": "bun test",
+    "typecheck": "bunx tsc",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "deadcode": "knip",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run deadcode && bun test"
+  },
+  "dependencies": {
+    "@opentui/solid": "^0.9.17",
+    "solid-js": "^1.9"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/bun": "latest",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-solid": "^0.20.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "knip": "^6.55.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}
