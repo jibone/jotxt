@@ -1,0 +1,5 @@
+.agents/
+.cursor/
+bun.lock
+skills-lock.json
+*.md
