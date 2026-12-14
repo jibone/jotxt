@@ -4,8 +4,9 @@ A keyboard-first plain-text jotting pad for the terminal. Bun +
 TypeScript, ESM-only, built on [OpenTUI](https://opentui.com) with the
 Solid bindings.
 
-> **Early in development.** The app is a scaffold: the main screen is
-> a placeholder, and the real jotting behavior is still to come.
+> **Early in development.** The app is a scaffold: the main screen
+> shows the no-home-folder empty state and its setup modal, and the
+> real jotting behavior is still to come.
 
 ## Commands
 

@@ -74,6 +74,7 @@ function toTheme(resolved: ResolvedTheme, report: TerminalThemeReport): Theme {
     fg: toColor(tokens.fg),
     bg: toColor(tokens.bg),
     muted: toColor(tokens.muted),
+    surface: toColor(tokens.surface),
     primary: toColor(tokens.primary),
     secondary: toColor(tokens.secondary),
     accent: toColor(tokens.accent),

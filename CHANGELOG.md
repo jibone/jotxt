@@ -20,6 +20,29 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- Setup flow for the home folder — the body note now reads the
+  empty state ("No home folder detected") with a focused "Set up
+  home folder" button beneath. Enter or a mouse click opens the
+  "Set up home folder" modal: a centered panel on the new `surface`
+  token, its header riding the top border as the box title, a
+  "Your notes location" field label above a muted input field
+  prefilled with `~/jotxt` (editable), and a focused "Submit"
+  button. Submitting — the button, Enter in the input, or Esc —
+  closes the modal; creating the folder lands later. While the
+  modal is open the body content steps aside, and the opening
+  Enter is consumed so it cannot submit the freshly focused input.
+- `surface` theme token — the panel/dialog background: the
+  terminal's reported default background tinted 15% toward its
+  muted slot (a shade of the user's own scheme, visible by
+  construction), falling back to the conventional dim panel slot
+  (8) when the terminal stays silent.
+- `Button` component — a filled chip, no border, one cell of
+  padding left and right, with three looks: idle (`surface` fill,
+  plain text), hover (`muted` fill, `primary` text, driven by mouse
+  over/out), and focused (`primary` fill, `surface` text, with
+  focused beating hover). Left-button clicks press it; Enter
+  activation stays with the owning screen, which routes the key to
+  the focused button.
 - Project scaffold — an OpenTUI (Solid bindings) app shell with a
   placeholder main screen, and the full code-quality gate (Prettier,
   ESLint, strict TypeScript, Knip, bun test) running in CI.
