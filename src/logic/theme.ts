@@ -23,6 +23,7 @@ export type CoreTokenName =
   | "fg"
   | "bg"
   | "muted"
+  | "surface"
   | "primary"
   | "secondary"
   | "accent"
@@ -104,7 +105,9 @@ function slotHex(report: TerminalThemeReport, slot: number): string | null {
 
 /** A literal color the terminal reported for itself, or `null` when
  *  it is missing or unparsable (unparsable counts as no answer). */
-function reportedToken(hex: string | null): ResolvedToken | null {
+function reportedToken(
+  hex: string | null,
+): { readonly intent: "rgb"; readonly hex: string } | null {
   if (hex === null || hexToChannels(hex) === null) return null
   return { intent: "rgb", hex }
 }
@@ -199,6 +202,29 @@ function pickMuted(report: TerminalThemeReport): ResolvedToken {
   return slotToken(SLOT.brightBlack)
 }
 
+/** How far the surface leans from the terminal's background toward
+ *  the muted slot — enough to read as a raised panel, not enough to
+ *  invent a color of its own. */
+const SURFACE_TINT_FRACTION = 0.15
+
+/** Surface: the panel/dialog background — the terminal's reported
+ *  background tinted toward the muted slot's reported hex, so it is
+ *  visible by construction (it differs from the background behind
+ *  it) while staying a shade of the user's own scheme. The
+ *  conventional dim panel slot (8) when the terminal stayed silent
+ *  about either color. */
+function pickSurface(report: TerminalThemeReport): ResolvedToken {
+  const background = reportedToken(report.defaultBackground)
+  const muted = anchorHex(report, pickMuted(report))
+  if (background === null || muted === null) {
+    return slotToken(SLOT.brightBlack)
+  }
+  return {
+    intent: "rgb",
+    hex: blendHex(background.hex, muted, SURFACE_TINT_FRACTION),
+  }
+}
+
 /** Resolves every token against what the terminal reported.
  *  Unknown colors never invent a scheme of their own — they fall
  *  back to slots and defaults the terminal paints with its theme. */
@@ -214,6 +240,7 @@ export function resolveTheme(report: TerminalThemeReport): ResolvedTheme {
       fg: DEFAULT_FG,
       bg: DEFAULT_BG,
       muted,
+      surface: pickSurface(report),
       border: muted,
       primary,
       link: primary,

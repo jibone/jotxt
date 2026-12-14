@@ -85,6 +85,7 @@ describe("resolveTheme", () => {
     expect(theme.tokens.bg).toEqual({ intent: "default-bg" })
     expect(theme.tokens.muted).toEqual({ intent: "indexed", slot: 8 })
     expect(theme.tokens.border).toEqual({ intent: "indexed", slot: 8 })
+    expect(theme.tokens.surface).toEqual({ intent: "indexed", slot: 8 })
     expect(theme.tokens.primary).toEqual({ intent: "indexed", slot: 4 })
     expect(theme.tokens.link).toEqual({ intent: "indexed", slot: 4 })
     expect(theme.tokens.secondary).toEqual({ intent: "indexed", slot: 6 })
@@ -110,6 +111,9 @@ describe("resolveTheme", () => {
     // Slot 8 reads against the background; slot 0 is lost in it.
     expect(tokens.muted).toEqual({ intent: "indexed", slot: 8 })
     expect(tokens.border).toEqual({ intent: "indexed", slot: 8 })
+    // Surface: the background (#282828) tinted 15% toward slot 8
+    // (#928374) — (40,40,40)→(56,54,51), hand-checked.
+    expect(tokens.surface).toEqual({ intent: "rgb", hex: "#383633" })
     // Colors the terminal reported for itself pass through as-is.
     expect(tokens.cursor).toEqual({ intent: "rgb", hex: "#ebdbb2" })
     expect(tokens.selectionBg).toEqual({ intent: "rgb", hex: "#3c3836" })
@@ -124,6 +128,9 @@ describe("resolveTheme", () => {
     expect(tokens.accent).toEqual({ intent: "indexed", slot: 5 })
     // Slot 8 is washed out; only slot 0 clears the contrast floor.
     expect(tokens.muted).toEqual({ intent: "indexed", slot: 0 })
+    // Surface: the light background (#eeeeee) tinted 15% toward the
+    // muted slot 0 (#212121) — each channel 238→207, hand-checked.
+    expect(tokens.surface).toEqual({ intent: "rgb", hex: "#cfcfcf" })
   })
 
   test("measured slots outrank the mode label", () => {
@@ -166,6 +173,7 @@ describe("resolveTheme", () => {
     expect(theme.themeMode).toBeNull()
     expect(theme.tokens.primary).toEqual({ intent: "indexed", slot: 4 })
     expect(theme.tokens.muted).toEqual({ intent: "indexed", slot: 8 })
+    expect(theme.tokens.surface).toEqual({ intent: "indexed", slot: 8 })
   })
 
   test("unparsable special colors count as no answer", () => {
@@ -181,6 +189,20 @@ describe("resolveTheme", () => {
     expect(theme.tokens.selectionFg).toBeUndefined()
   })
 
+  test("surface tints only when background and muted slot both answered", () => {
+    // Slots answered but the background silent: nothing to tint.
+    const slotsOnly = resolveTheme(report({ slots: DARK_SLOTS }))
+    expect(slotsOnly.tokens.surface).toEqual({ intent: "indexed", slot: 8 })
+    // Background answered but slots silent: no muted hex to lean to.
+    const backgroundOnly = resolveTheme(
+      report({ defaultBackground: "#282828" }),
+    )
+    expect(backgroundOnly.tokens.surface).toEqual({
+      intent: "indexed",
+      slot: 8,
+    })
+  })
+
   test("every core token resolves in every scenario", () => {
     const scenarios: readonly ResolvedTheme[] = [
       resolveTheme(NO_REPORT),
@@ -191,6 +213,7 @@ describe("resolveTheme", () => {
       "fg",
       "bg",
       "muted",
+      "surface",
       "primary",
       "secondary",
       "accent",
