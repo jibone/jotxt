@@ -5,6 +5,7 @@
     "": {
       "name": "jotxt",
       "dependencies": {
+        "@opentui/core": "^0.9.17",
         "@opentui/solid": "^0.9.17",
         "solid-js": "^1.9",
       },

@@ -24,6 +24,29 @@ Keep entries current as the app grows.
   replaced with real content. Placeholder strings live in named
   `*_PLACEHOLDER` constants or prop defaults next to their component.
 
+## Theme
+
+jotxt has no colorscheme of its own; it follows the terminal's.
+
+- **Theme token** — the named meaning of a color the UI uses
+  (`primary`, `muted`, `border`, …). Components consume tokens,
+  never literal colors; tokens live in `src/logic/theme.ts` and are
+  resolved against a theme report.
+- **Slot** — an ANSI palette index (0-15), one of the 16 colors a
+  terminal colorscheme defines. Referencing a slot (instead of an RGB
+  value) makes the terminal paint it with the user's theme, so the
+  app blends in by construction.
+- **Terminal default** — the terminal's own foreground/background,
+  used through default-intent colors rather than any palette slot.
+- **Theme report** — what the terminal told us about its colors:
+  palette slot hexes, default foreground/background, highlight and
+  cursor colors, dark/light mode. Unknown values are `null`, and
+  `null` falls back to a conventional slot choice that reads on both
+  dark and light themes.
+- **Theme mode** — `"dark"` or `"light"`, reported by the terminal
+  (Mode 2031) or inferred from the reported background color. Picked
+  slots adapt to it when the terminal reports no slot colors.
+
 ## Code layout
 
 - **UI (`src/ui/`)** — everything that renders. May import anything,

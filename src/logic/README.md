@@ -7,5 +7,4 @@ must not import `src/ui/`, `@opentui/*`, or `solid-js` (see the
 `no-restricted-imports` rule in `eslint.config.mjs`). This keeps logic
 testable with `bun test` alone, without a terminal renderer.
 
-The folder is a placeholder for now — the first logic lands in a later
-session.
+The first logic lives here: `theme.ts`, the theme token resolver.

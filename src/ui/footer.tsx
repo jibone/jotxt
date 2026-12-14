@@ -1,4 +1,5 @@
 import type { Component } from "solid-js"
+import { useTheme } from "./theme-provider"
 
 /** Placeholder texts — swap these (or pass props) when real content lands. */
 const FOOTER_LEFT_PLACEHOLDER = "Footer left"
@@ -13,6 +14,7 @@ export interface FooterProps {
 
 /** Bottom strip of a screen: a left section and a right section of text. */
 export const Footer: Component<FooterProps> = (props) => {
+  const t = useTheme()
   return (
     <box
       width="100%"
@@ -22,7 +24,7 @@ export const Footer: Component<FooterProps> = (props) => {
       paddingLeft={1}
       paddingRight={1}
     >
-      <text flexShrink={0} wrapMode="none">
+      <text flexShrink={0} wrapMode="none" fg={t().muted}>
         {props.left ?? FOOTER_LEFT_PLACEHOLDER}
       </text>
       <text
@@ -31,6 +33,7 @@ export const Footer: Component<FooterProps> = (props) => {
         flexShrink={0}
         wrapMode="none"
         textAlign="right"
+        fg={t().muted}
       >
         {props.right ?? FOOTER_RIGHT_PLACEHOLDER}
       </text>
