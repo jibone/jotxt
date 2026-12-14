@@ -11,6 +11,7 @@ import type { ColorInput, TerminalColors } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import {
   NO_REPORT,
+  gradientStops,
   resolveTheme,
   type CoreTokenName,
   type OptionalTokenName,
@@ -26,6 +27,11 @@ import {
  *  of hardcoded RGB. */
 export type Theme = {
   readonly themeMode: ThemeMode | null
+  /** Per-row fade colors for the body wordmark: paint-ready colors
+   *  blended from the hexes the terminal reported for its own
+   *  slots, or `null` when it stayed silent — the wordmark then
+   *  steps through tokens instead of blending. */
+  readonly gradientStops: readonly ColorInput[] | null
 } & { readonly [K in CoreTokenName]: ColorInput } & {
   readonly [K in OptionalTokenName]?: ColorInput
 }
@@ -52,12 +58,19 @@ function toColor(token: ResolvedToken): ColorInput {
   }
 }
 
-function toTheme(resolved: ResolvedTheme): Theme {
+/** Fade stops per wordmark row — the block font draws six rows, one
+ *  stop each. */
+const WORDMARK_ROWS = 6
+
+function toTheme(resolved: ResolvedTheme, report: TerminalThemeReport): Theme {
   const tokens = resolved.tokens
+  const stops = gradientStops(report, WORDMARK_ROWS)
   const selectionBg = tokens.selectionBg
   const selectionFg = tokens.selectionFg
   return {
     themeMode: resolved.themeMode,
+    gradientStops:
+      stops === null ? null : stops.map((hex) => RGBA.fromHex(hex)),
     fg: toColor(tokens.fg),
     bg: toColor(tokens.bg),
     muted: toColor(tokens.muted),
@@ -92,7 +105,7 @@ function toReport(
 
 /** The theme when the terminal answered nothing: slots and defaults
  *  that read on both dark and light colorschemes. */
-const FALLBACK_THEME: Theme = toTheme(resolveTheme(NO_REPORT))
+const FALLBACK_THEME: Theme = toTheme(resolveTheme(NO_REPORT), NO_REPORT)
 const FALLBACK_ACCESSOR: Accessor<Theme> = () => FALLBACK_THEME
 
 const ThemeContext = createContext<Accessor<Theme>>(FALLBACK_ACCESSOR)
@@ -117,8 +130,9 @@ export const ThemeProvider: Component<ThemeProviderProps> = (props) => {
     colors: TerminalColors | null,
     mode: ThemeMode | null,
   ): void => {
-    const resolved = resolveTheme(toReport(colors, mode))
-    setTheme(toTheme(resolved))
+    const report = toReport(colors, mode)
+    const resolved = resolveTheme(report)
+    setTheme(toTheme(resolved, report))
     if (!renderer.isDestroyed) {
       renderer.setSelectionColors(
         resolved.tokens.selectionBg === undefined

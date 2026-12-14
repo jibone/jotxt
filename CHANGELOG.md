@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Changed
+
+- Main-screen body: the "Hello world" placeholder is now a block-font
+  "jotxt" ASCII wordmark with a "Body note" placeholder beneath; the
+  note slot is the future home of version or updates info. The
+  wordmark's strokes fade top to bottom through the `primary`,
+  `secondary`, and `muted` tokens — smoothly blended between the
+  colors the terminal reported for those slots, or stepped two rows
+  per token when the terminal stays silent — while the thin outlines
+  stay `muted`.
+
 ### Added
 
 - Project scaffold — an OpenTUI (Solid bindings) app shell with a
