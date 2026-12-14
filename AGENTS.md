@@ -4,15 +4,16 @@
 `jotxt` is a TUI-based jotting pad — a keyboard-first place to jot
 plain text in the terminal. Bun + TypeScript, ESM-only.
 
-The app is a scaffold: the main screen is a "Hello world" placeholder
-and the real jotting behavior comes later. Rewrite this section as the
-app grows.
+The app is a scaffold: the main screen is a layout skeleton (header,
+divider, body placeholder, divider, footer) and the real jotting
+behavior comes later. Shared vocabulary lives in `GLOSSARY.md`.
+Rewrite this section as the app grows.
 
 Code layout: `index.tsx` is a thin entry. `src/ui/` renders the
-screens. Non-UI behavior belongs in `src/logic/` (none yet) — when it
-appears, `src/logic/` must not import `src/ui/`, `@opentui/*`, or
-`solid-js` (ESLint enforces it), so logic stays testable without a
-renderer.
+screens. Non-UI behavior belongs in `src/logic/` (folder exists with
+a README; code lands later) — when it appears, `src/logic/` must not
+import `src/ui/`, `@opentui/*`, or `solid-js` (ESLint enforces it), so
+logic stays testable without a renderer.
 
 ### Conventions
 - A UI file is the kebab-case of its main export: `MainScreen` lives in
