@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   NO_REPORT,
+  gradientStops,
   resolveTheme,
   type ResolvedTheme,
   type TerminalThemeReport,
@@ -205,5 +206,69 @@ describe("resolveTheme", () => {
         expect(theme.tokens[name]).toBeDefined()
       }
     }
+  })
+})
+
+describe("gradientStops", () => {
+  test("dark palette: blends the reported hexes of the picked slots", () => {
+    const stops = gradientStops(darkReport, 6)
+    // Dark resolves primary to slot 12 (#83a598), secondary to slot
+    // 14 (#8ec07c), muted to slot 8 (#928374).
+    expect(stops?.length).toBe(6)
+    expect(stops?.[0]).toBe("#83a598")
+    expect(stops?.[5]).toBe("#928374")
+    // One blended stop, hand-checked: row 1 sits 40% of the way from
+    // primary toward secondary — (131,165,152)→(142,192,124) rounds
+    // to (135,176,141).
+    expect(stops?.[1]).toBe("#87b08d")
+    // Every stop stays a six-digit hex.
+    for (const stop of stops ?? []) {
+      expect(stop).toMatch(/^#[0-9a-f]{6}$/)
+    }
+  })
+
+  test("light palette: same shape from its own slot picks", () => {
+    const stops = gradientStops(lightReport, 6)
+    // Light resolves primary to slot 4 (#1976d2), secondary to slot 6
+    // (#00838f), muted to slot 0 (#212121).
+    expect(stops?.length).toBe(6)
+    expect(stops?.[0]).toBe("#1976d2")
+    expect(stops?.[5]).toBe("#212121")
+  })
+
+  test("two steps are exactly the endpoints", () => {
+    expect(gradientStops(darkReport, 2)).toEqual(["#83a598", "#928374"])
+  })
+
+  test("missing slot answers mean no gradient", () => {
+    expect(gradientStops(NO_REPORT, 6)).toBeNull()
+    // A dark background with only slots 4 and 8 answered: the dark
+    // mode picks bright slot 12 for primary, which stayed silent.
+    expect(
+      gradientStops(
+        report({
+          defaultBackground: "#282828",
+          slots: slots({ 4: "#458588", 8: "#928374" }),
+        }),
+        6,
+      ),
+    ).toBeNull()
+  })
+
+  test("unparsable slot hexes count as no answer", () => {
+    expect(
+      gradientStops(
+        report({
+          defaultBackground: "#282828",
+          slots: slots({ 12: "not-a-hex", 14: "#8ec07c", 8: "#928374" }),
+        }),
+        6,
+      ),
+    ).toBeNull()
+  })
+
+  test("fewer than two steps cannot fade", () => {
+    expect(gradientStops(darkReport, 0)).toBeNull()
+    expect(gradientStops(darkReport, 1)).toBeNull()
   })
 })

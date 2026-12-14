@@ -3,6 +3,11 @@ import { Divider } from "./divider"
 import { Footer } from "./footer"
 import { Header } from "./header"
 import { useTheme } from "./theme-provider"
+import { Wordmark } from "./wordmark"
+
+/** Placeholder note under the wordmark — the future spot for version or
+ *  updates info; swap the constant (or pass a prop) when it lands. */
+const BODY_NOTE_PLACEHOLDER = "Body note"
 
 /** Main screen skeleton: header, divider, body, divider, footer. */
 export const MainScreen: Component = () => {
@@ -13,14 +18,18 @@ export const MainScreen: Component = () => {
 
       <Divider />
       {/* Body: the area between the dividers — the real jotting UI lands
-          here. Today a centered placeholder. */}
+          here. Today a centered wordmark and note, both placeholders. */}
       <box
         flexGrow={1}
         flexBasis={0}
+        flexDirection="column"
         alignItems="center"
         justifyContent="center"
       >
-        <text fg={t().fg}>Hello world</text>
+        <Wordmark />
+        <text marginTop={1} fg={t().muted}>
+          {BODY_NOTE_PLACEHOLDER}
+        </text>
       </box>
 
       <Divider />

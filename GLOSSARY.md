@@ -18,6 +18,9 @@ Keep entries current as the app grows.
   right section aligns right.
 - **Body** — the area between the header and the footer, bounded by
   the dividers. The screen's main content; today a placeholder.
+- **Wordmark** — the ASCII-font app name centered in the body, drawn
+  row by row (each row a clipped copy of the whole wordmark) so its
+  strokes can fade from top to bottom.
 - **Divider** — the full-width, one-row rule between header and body,
   and between body and footer.
 - **Placeholder** — obvious stand-in text or markup meant to be
@@ -46,6 +49,11 @@ jotxt has no colorscheme of its own; it follows the terminal's.
 - **Theme mode** — `"dark"` or `"light"`, reported by the terminal
   (Mode 2031) or inferred from the reported background color. Picked
   slots adapt to it when the terminal reports no slot colors.
+- **Gradient stops** — per-row fade colors for the wordmark, blended
+  between the reported hexes of the slots the `primary`, `secondary`,
+  and `muted` tokens resolved to. Absent when the terminal answered
+  nothing; the wordmark then steps through the tokens instead of
+  blending.
 
 ## Code layout
 

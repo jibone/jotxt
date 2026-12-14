@@ -228,3 +228,69 @@ export function resolveTheme(report: TerminalThemeReport): ResolvedTheme {
     },
   }
 }
+
+/** `#rrggbb` from 0-255 channels. */
+function channelsToHex(channels: readonly [number, number, number]): string {
+  const [r, g, b] = channels
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`
+}
+
+/** Linear RGB blend of two hexes; `fraction` 0 keeps `from`, 1 is
+ *  `to`. Unparsable input collapses to `from` — callers pass
+ *  validated hexes, so this only guards the type. */
+function blendHex(from: string, to: string, fraction: number): string {
+  const a = hexToChannels(from)
+  const b = hexToChannels(to)
+  if (a === null || b === null) return from
+  const mix = (x: number, y: number): number =>
+    Math.round(x + (y - x) * fraction)
+  return channelsToHex([mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])])
+}
+
+/** A token's reported slot hex, or `null` unless the token is an
+ *  indexed slot the terminal answered with a parsable hex. */
+function anchorHex(
+  report: TerminalThemeReport,
+  token: ResolvedToken,
+): string | null {
+  if (token.intent !== "indexed") return null
+  const hex = slotHex(report, token.slot)
+  return hex !== null && hexToChannels(hex) !== null ? hex : null
+}
+
+/** The wordmark fade: `steps` hex colors blending from `primary`
+ *  through `secondary` to `muted` — the very slots those tokens
+ *  resolved against this report, so the fade runs between colors the
+ *  terminal itself reported (the in-between stops are blends of
+ *  those). `null` when any of the three slots has no usable reported
+ *  hex; the UI then steps through the tokens instead of blending.
+ *  Fewer than two steps cannot fade. */
+export function gradientStops(
+  report: TerminalThemeReport,
+  steps: number,
+): readonly string[] | null {
+  if (steps < 2) return null
+  const mode = effectiveMode(report)
+  const primary = anchorHex(
+    report,
+    pickContrastSlot(report, mode, SLOT.blue, SLOT.brightBlue),
+  )
+  const secondary = anchorHex(
+    report,
+    pickContrastSlot(report, mode, SLOT.cyan, SLOT.brightCyan),
+  )
+  const muted = anchorHex(report, pickMuted(report))
+  if (primary === null || secondary === null || muted === null) return null
+  const stops: string[] = []
+  for (let step = 0; step < steps; step++) {
+    // 0 at the top row, 1 at the bottom; `secondary` anchors the
+    // halfway point, so even step counts pass just beside it.
+    const fraction = step / (steps - 1)
+    stops.push(
+      fraction <= 0.5
+        ? blendHex(primary, secondary, fraction * 2)
+        : blendHex(secondary, muted, (fraction - 0.5) * 2),
+    )
+  }
+  return stops
+}
