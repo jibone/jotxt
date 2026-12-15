@@ -5,11 +5,13 @@
 plain text in the terminal. Bun + TypeScript, ESM-only.
 
 The app is a scaffold: the main screen is a layout skeleton (header,
-divider, body, divider, footer). The body currently shows the
-no-home-folder empty state — a wordmark, a note, a focused setup
-button — plus the "Set up home folder" modal it opens; the real
-jotting behavior comes later. Shared vocabulary lives in
-`GLOSSARY.md`.
+divider, body, divider, footer). At startup it reads
+`~/.config/jotxt/config.json`; without one the body shows the
+no-home-folder empty state (wordmark, note, focused setup button) and
+the "Set up home folder" modal, whose submit writes the config and
+creates the home folder. With a config loaded, the body shows a
+focused "New file" button instead; the real jotting behavior comes
+later. Shared vocabulary lives in `GLOSSARY.md`.
 Rewrite this section as the app grows.
 
 Code layout: `index.tsx` is a thin entry. `src/ui/` renders the

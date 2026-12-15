@@ -5,8 +5,9 @@ TypeScript, ESM-only, built on [OpenTUI](https://opentui.com) with the
 Solid bindings.
 
 > **Early in development.** The app is a scaffold: the main screen
-> shows the no-home-folder empty state and its setup modal, and the
-> real jotting behavior is still to come.
+> reads `~/.config/jotxt/config.json`, showing either the no-home-folder
+> empty state and its setup modal or a placeholder "New file" button,
+> and the real jotting behavior is still to come.
 
 ## Commands
 
