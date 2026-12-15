@@ -17,32 +17,44 @@ Keep entries current as the app grows.
   inside the header and footer. The left section aligns left; the
   right section aligns right.
 - **Body** — the area between the header and the footer, bounded by
-  the dividers. The screen's main content; today the no-home-folder
-  empty state (wordmark, note, setup button), which steps aside
-  while the setup modal is open.
+  the dividers. The screen's main content: the wordmark plus one of
+  two states — the no-home-folder empty state, or the New file button
+  once a config exists. It steps aside while the setup modal is open.
 - **Wordmark** — the ASCII-font app name centered in the body, drawn
   row by row (each row a clipped copy of the whole wordmark) so its
   strokes can fade from top to bottom.
 - **Divider** — the full-width, one-row rule between header and body,
   and between body and footer.
-- **Setup button** — the focused button under the body note. Enter
-  (while the modal is closed) or a left-button mouse click opens the
-  setup modal.
+- **Empty state** — the body's unconfigured content: the note "No
+  home folder detected" and the focused setup button beneath it.
+- **Setup button** — the focused button under the body note, shown
+  only while no config exists. Enter (while the modal is closed) or a
+  left-button mouse click opens the setup modal.
+- **New file button** — the focused `▤ New file` button that replaces
+  the empty state once a config exists. Its action is a placeholder
+  until the jotting flow lands.
 - **Setup modal** — the "Set up home folder" dialog: a centered
   panel on the `surface` token, its header riding the top border
-  as the box title, a "Your notes location" field label above a
-  muted input field prefilled with `~/jotxt`, and a focused Submit
-  button. Enter in the input and the Submit button close it (a
-  placeholder — the real setup lands later); Esc dismisses it.
+  as the box title, a "Your jotxt notes home folder:" field label above a
+  muted input field prefilled with `~/jotxt`, a focused Submit
+  button, and an error line. Enter in the input and the Submit
+  button save the config (and create the home folder); on success
+  the modal closes, on failure it stays open showing the error.
+  Esc dismisses it.
 - **Placeholder** — obvious stand-in text or markup meant to be
   replaced with real content. Placeholder strings live in named
   `*_PLACEHOLDER` constants or prop defaults next to their component.
 
 ## App concepts
 
-- **Home folder** — the folder jotxt keeps its jots in. The default
-  path offered at setup is `~/jotxt`; detection and creation land
-  later — until then the body shows the empty state.
+- **Config file** — the app's persisted configuration at
+  `~/.config/jotxt/config.json`: JSON with `home_dir` today, more
+  fields as the app grows. Read once at startup; a missing,
+  unreadable, invalid, or incomplete file counts as "not set up" and
+  shows the empty state. The setup modal writes it.
+- **Home folder** — the folder jotxt keeps its jots in, recorded as
+  `home_dir` in the config file (`~/jotxt` by default). Saving the
+  setup creates the folder (expanding `~`) and the config file.
 
 ## Widgets
 

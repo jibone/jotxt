@@ -14,7 +14,7 @@ const HEIGHT = 24
 const ESC_SEQUENCE_FLUSH_MS = 300
 
 /** The modal's row count; the centering test anchors on it. */
-const MODAL_HEIGHT = 9
+const MODAL_HEIGHT = 10
 
 /** The text span whose text is exactly `needle`, straight from the
  *  presented frame — button labels paint as one span. */
@@ -33,7 +33,7 @@ function spanFor(
 describe("SetupHomeModal", () => {
   test("renders a centered panel: border title, field label, prefilled input, focused submit", async () => {
     const setup = await testRender(
-      () => <SetupHomeModal onClose={() => undefined} />,
+      () => <SetupHomeModal onSubmit={() => true} onClose={() => undefined} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -46,14 +46,14 @@ describe("SetupHomeModal", () => {
         row.includes("Set up home folder"),
       )
       // The header is the border title, riding the top border of a
-      // nine-row box, centered in the terminal.
+      // ten-row box, centered in the terminal.
       expect(rows[titleRowIndex]?.includes("┌")).toBe(true)
       expect(titleRowIndex).toBe(Math.floor((HEIGHT - MODAL_HEIGHT) / 2))
-      expect(rows[titleRowIndex + 8]?.includes("└")).toBe(true)
+      expect(rows[titleRowIndex + 9]?.includes("└")).toBe(true)
       // Border title, padding, the field label, a gap, the input
-      // field, a gap, the submit chip.
+      // field, a gap, the submit chip, the error line.
       const labelRowIndex = rows.findIndex((row) =>
-        row.includes("Your notes location"),
+        row.includes("Your jotxt notes home folder:"),
       )
       const inputRowIndex = rows.findIndex((row) => row.includes("~/jotxt"))
       const submitRowIndex = rows.findIndex((row) => row.includes("Submit"))
@@ -75,7 +75,7 @@ describe("SetupHomeModal", () => {
 
   test("typing lands in the prefilled input — focus on mount, no click", async () => {
     const setup = await testRender(
-      () => <SetupHomeModal onClose={() => undefined} />,
+      () => <SetupHomeModal onSubmit={() => true} onClose={() => undefined} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -90,17 +90,82 @@ describe("SetupHomeModal", () => {
     }
   })
 
-  test("Enter in the input submits: onClose runs once", async () => {
+  test("Enter in the input submits the current value and closes", async () => {
     let closes = 0
+    const submitted: string[] = []
     const setup = await testRender(
-      () => <SetupHomeModal onClose={() => closes++} />,
+      () => (
+        <SetupHomeModal
+          onSubmit={(homeDir) => {
+            submitted.push(homeDir)
+            return true
+          }}
+          onClose={() => closes++}
+        />
+      ),
       { width: WIDTH, height: HEIGHT },
     )
     try {
       await setup.waitForFrame((value) => value.includes("~/jotxt"))
       setup.mockInput.pressEnter()
       await setup.flush()
+      expect(submitted).toEqual(["~/jotxt"])
       expect(closes).toBe(1)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("submits the edited value, not the prefill", async () => {
+    const submitted: string[] = []
+    const setup = await testRender(
+      () => (
+        <SetupHomeModal
+          onSubmit={(homeDir) => {
+            submitted.push(homeDir)
+            return true
+          }}
+          onClose={() => undefined}
+        />
+      ),
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      await setup.waitForFrame((value) => value.includes("~/jotxt"))
+      await setup.mockInput.typeText("-draft")
+      await setup.waitForFrame((value) => value.includes("~/jotxt-draft"))
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect(submitted).toEqual(["~/jotxt-draft"])
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("an empty path shows a specific error and does not submit", async () => {
+    const submitted: string[] = []
+    const setup = await testRender(
+      () => (
+        <SetupHomeModal
+          onSubmit={(homeDir) => {
+            submitted.push(homeDir)
+            return true
+          }}
+          onClose={() => undefined}
+        />
+      ),
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      await setup.waitForFrame((value) => value.includes("~/jotxt"))
+      for (let i = 0; i < "~/jotxt".length; i++)
+        setup.mockInput.pressBackspace()
+      setup.mockInput.pressEnter()
+      const frame = await setup.waitForFrame((value) =>
+        value.includes("Enter a folder path"),
+      )
+      expect(frame.includes("~/jotxt")).toBe(false)
+      expect(submitted).toEqual([])
     } finally {
       setup.renderer.destroy()
     }
@@ -109,7 +174,7 @@ describe("SetupHomeModal", () => {
   test("a click on the submit chip submits: onClose runs once", async () => {
     let closes = 0
     const setup = await testRender(
-      () => <SetupHomeModal onClose={() => closes++} />,
+      () => <SetupHomeModal onSubmit={() => true} onClose={() => closes++} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -127,10 +192,29 @@ describe("SetupHomeModal", () => {
     }
   })
 
+  test("a failed save keeps the modal open and shows the error line", async () => {
+    let closes = 0
+    const setup = await testRender(
+      () => <SetupHomeModal onSubmit={() => false} onClose={() => closes++} />,
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      await setup.waitForFrame((value) => value.includes("~/jotxt"))
+      setup.mockInput.pressEnter()
+      const failed = await setup.waitForFrame((value) =>
+        value.includes("Could not save config"),
+      )
+      expect(failed.includes("Your jotxt notes home folder:")).toBe(true)
+      expect(closes).toBe(0)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
   test("Escape dismisses: onClose runs once", async () => {
     let closes = 0
     const setup = await testRender(
-      () => <SetupHomeModal onClose={() => closes++} />,
+      () => <SetupHomeModal onSubmit={() => true} onClose={() => closes++} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {

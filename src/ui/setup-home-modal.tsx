@@ -1,45 +1,52 @@
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
+import { createSignal } from "solid-js"
 import type { Component } from "solid-js"
+import { DEFAULT_CONFIG } from "../logic/config"
 import { Button } from "./button"
 import { useTheme } from "./theme-provider"
 
 export interface SetupHomeModalProps {
+  /** Saves the home folder; true when the config was written. On
+   *  success the modal closes itself, on failure it stays open. */
+  onSubmit: (homeDir: string) => boolean
   /** Closes the modal. */
   onClose: () => void
 }
 
 /** Modal width, inner padding and border included. */
 const MODAL_WIDTH = 48
-/** border 2 + padding 2 + field label 1 + input field 2 (a gap and
- *  its row) + submit button 2 (a gap and its row) — the exact rows
- *  the modal paints, so the centering math below stays honest. The
- *  header costs no row: it rides the top border as the box title. */
-const MODAL_HEIGHT = 9
-
-/** The path the input starts with — jotxt's default home folder
- *  location, editable in the input. */
-const DEFAULT_HOME = "~/jotxt"
+const MODAL_HEIGHT = 10
 
 /** "Set up home folder" modal: shown when jotxt detects no home
  *  folder. A centered panel on the `surface` token with its header
  *  as the border title, an editable path input (prefilled with the
  *  default), and a submit button. Esc closes; Enter in the input
- *  submits. The submit action is a placeholder for now — it only
- *  closes the modal; the real home-folder setup lands here later. */
+ *  submits. A successful submit writes the config and closes; a
+ *  failed one keeps the modal open with an error line. */
 export const SetupHomeModal: Component<SetupHomeModalProps> = (props) => {
   const t = useTheme()
   const dimensions = useTerminalDimensions()
+  const [homeDir, setHomeDir] = createSignal(DEFAULT_CONFIG.home_dir)
+  const [error, setError] = createSignal<string | null>(null)
 
   useKeyboard((key) => {
     if (key.name === "escape") props.onClose()
   })
 
-  // Placeholder submit: the real home-folder setup (reading the
-  // path from the input's submit event) lands here later.
   const submit = (): void => {
-    props.onClose()
+    const value = homeDir().trim()
+    if (value.length === 0) {
+      setError("Enter a folder path")
+      return
+    }
+    if (props.onSubmit(value)) {
+      props.onClose()
+    } else {
+      setError("Could not save config")
+    }
   }
 
+  // Center the modal...
   const top = (): number =>
     Math.max(0, Math.floor((dimensions().height - MODAL_HEIGHT) / 2))
   const left = (): number =>
@@ -67,8 +74,9 @@ export const SetupHomeModal: Component<SetupHomeModalProps> = (props) => {
       paddingRight={1}
     >
       <box width="100%">
-        <text>Your notes location</text>
+        <text>Your jotxt notes home folder:</text>
       </box>
+
       <box
         width="100%"
         boxSizing="border-box"
@@ -78,14 +86,23 @@ export const SetupHomeModal: Component<SetupHomeModalProps> = (props) => {
       >
         <input
           width="100%"
-          value={DEFAULT_HOME}
+          value={DEFAULT_CONFIG.home_dir}
           focused={true}
+          onInput={(value) => {
+            setHomeDir(value)
+            setError(null)
+          }}
           onSubmit={() => submit()}
         />
       </box>
+
       <box marginTop={1}>
         {/* The modal's primary action, in the focused look. */}
         <Button label="Submit" focused={true} onPress={() => submit()} />
+      </box>
+
+      <box width="100%" height={1}>
+        <text fg={t().danger}>{error() ?? ""}</text>
       </box>
     </box>
   )

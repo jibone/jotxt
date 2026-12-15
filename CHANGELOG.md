@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- Setup modal submit now persists: it saves the home folder and writes
+  `~/.config/jotxt/config.json` (creating both directories), closes on
+  success, and stays open with an error line when the write fails. The
+  modal reserves that line as a tenth row.
 - Main-screen body: the "Hello world" placeholder is now a block-font
   "jotxt" ASCII wordmark with a "Body note" placeholder beneath; the
   note slot is the future home of version or updates info. The
@@ -20,17 +24,25 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- Config file — `~/.config/jotxt/config.json`, read once at startup,
+  with `home_dir` as its only field (`~/jotxt` by default). Missing,
+  unreadable, invalid, or incomplete files count as "not set up".
+  Reading and writing live in `src/logic/config.ts`, renderer-free and
+  unit-tested.
+- Onboarding state: without a config the body keeps the empty state
+  ("No home folder detected" + "Set up home folder"); with one it
+  swaps them for a focused "▤ New file" button (a placeholder until
+  the jotting flow lands).
 - Setup flow for the home folder — the body note now reads the
   empty state ("No home folder detected") with a focused "Set up
   home folder" button beneath. Enter or a mouse click opens the
   "Set up home folder" modal: a centered panel on the new `surface`
   token, its header riding the top border as the box title, a
-  "Your notes location" field label above a muted input field
-  prefilled with `~/jotxt` (editable), and a focused "Submit"
-  button. Submitting — the button, Enter in the input, or Esc —
-  closes the modal; creating the folder lands later. While the
-  modal is open the body content steps aside, and the opening
-  Enter is consumed so it cannot submit the freshly focused input.
+  "Your jotxt notes home folder:" field label above a muted input field
+  prefilled with `~/jotxt` (editable), a focused "Submit" button,
+  and an error line. While the modal is open the body content steps
+  aside, and the opening Enter is consumed so it cannot submit the
+  freshly focused input.
 - `surface` theme token — the panel/dialog background: the
   terminal's reported default background tinted 15% toward its
   muted slot (a shade of the user's own scheme, visible by
