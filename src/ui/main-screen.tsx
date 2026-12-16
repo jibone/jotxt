@@ -1,12 +1,10 @@
-import { Show } from "solid-js"
 import type { Component } from "solid-js"
 import type { JotxtConfig } from "../logic/config"
-import { Button } from "./button"
-import { ConfigSetup } from "./config-setup"
+import { ContentArea } from "./content-area"
 import { Divider } from "./divider"
 import { Footer } from "./footer"
 import { Header } from "./header"
-import { Wordmark } from "./wordmark"
+import { Sidebar } from "./sidebar"
 
 export interface MainScreenProps {
   /** The loaded config, or null when no config is set up yet. */
@@ -22,27 +20,14 @@ export const MainScreen: Component<MainScreenProps> = (props) => {
       <Header />
 
       <Divider />
-      {/* Body: the area between the dividers. Without a config it is
-          the inline setup form under the wordmark; once a config
-          exists, the form gives way to the focused "New file" button. */}
-      <box
-        flexGrow={1}
-        flexBasis={0}
-        flexDirection="column"
-        alignItems="center"
-        justifyContent="center"
-      >
-        <Wordmark />
-        <Show
-          when={props.config === null}
-          fallback={
-            <box marginTop={1}>
-              <Button label="▤ New file" focused={true} />
-            </box>
-          }
-        >
-          <ConfigSetup onCreate={props.onCreateConfig} />
-        </Show>
+      {/* Body: the area between the dividers, split into the sidebar
+          column and the content column. */}
+      <box flexGrow={1} flexBasis={0} flexDirection="row">
+        <Sidebar />
+        <ContentArea
+          config={props.config}
+          onCreateConfig={props.onCreateConfig}
+        />
       </box>
 
       <Divider />

@@ -11,8 +11,10 @@ inline config setup form under the wordmark (a "No config detected"
 note, a `home_dir` input prefilled with `~/jotxt`, a "Create config
 file" button, and the config path hint), whose submit writes the
 config and creates the home folder. With a config loaded, the body
-shows a focused "New file" button instead; the real jotting behavior
-comes later. Shared vocabulary lives in `GLOSSARY.md`.
+shows a focused "New file" button instead; pressing it creates
+`untitled-<unixtimestamp>.txt` in the home folder and opens the editor
+(a filename bar with a Rename button, the text area, and Save/Delete
+actions). Shared vocabulary lives in `GLOSSARY.md`.
 Rewrite this section as the app grows.
 
 Code layout: `index.tsx` is a thin entry. `src/ui/` renders the

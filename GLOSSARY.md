@@ -17,9 +17,51 @@ Keep entries current as the app grows.
   inside the header and footer. The left section aligns left; the
   right section aligns right.
 - **Body** — the area between the header and the footer, bounded by
-  the dividers. The screen's main content: the wordmark plus one of
-  two states — the config setup form, or the New file button once a
-  config exists.
+  the dividers. Split into two columns: the sidebar on the left and the
+  content area on the right.
+- **Sidebar** — the body's left column (`src/ui/sidebar.tsx`): a
+  full-height panel painted with the `surface` background so it reads
+  as separate from the terminal-background content area beside it,
+  showing placeholder text for now. Its right edge is a drag handle:
+  dragging it with the mouse resizes the column within bounds (both
+  the sidebar and the content area keep a minimum width), and it
+  highlights with the `primary` token while hovered or dragged.
+- **Content area** — the body's right column
+  (`src/ui/content-area.tsx`): the screen's main content, the wordmark
+  plus one of three states — the config setup form while no config
+  exists, the New file button once one does, or the editor for an open
+  jot.
+- **Editor** — the content area's jotting state
+  (`src/ui/editor.tsx`): the filename bar on top, the text area filling
+  the middle, and the action bar at the bottom. The text area is
+  focused on open; Tab/Shift+Tab walk the controls, the arrow keys
+  bridge the filename bar and the text area (down commits the edited
+  name and enters the text, up from its first line returns, right at
+  the end of the name reaches Rename, left comes back).
+- **Filename bar** — the editor's full-width top row
+  (`src/ui/filename-bar.tsx`): an editable input prefilled with the
+  jot's filename, and the Rename button at its right end. Typed text is
+  sanitized into a safe file name: whitespace runs become a dash and
+  everything outside letters, numbers, `.`, `-`, `_` is dropped. Its
+  rounded border uses the `surface` token, turning `primary` while
+  either control owns the keyboard as a signal that the filename is
+  being edited.
+- **Text area** — the editor's multiline plain-text input filling the
+  space between the bars: the jot itself.
+- **Action bar** — the editor's bottom row: the Save button on the
+  left and the Delete button on the right.
+- **Rename button** — the button at the right of the filename bar:
+  commits the edited name (edges trimmed, `.txt` added when missing)
+  and renames the file on disk, refusing to overwrite another file. It
+  saves the text area's contents first, then reloads the renamed file
+  so the editor rebinds to it. An unusable or taken name shows an
+  error line instead; a successful rename hands the keyboard to the
+  text area.
+- **Save button** — the action bar's left button: writes the text
+  area's contents back to the jot's file, atomically. A failed write
+  shows an error line.
+- **Delete button** — the action bar's right button. A placeholder for
+  now: it takes focus but deletes nothing yet.
 - **Wordmark** — the ASCII-font app name centered in the body, drawn
   row by row (each row a clipped copy of the whole wordmark) so its
   strokes can fade from top to bottom.
@@ -38,8 +80,9 @@ Keep entries current as the app grows.
 - **Config path hint** — the muted line under the button naming where
   the config lives: `~/.config/jotxt/config.json`.
 - **New file button** — the focused `▤ New file` button that replaces
-  the config setup form once a config exists. Its action is a
-  placeholder until the jotting flow lands.
+  the config setup form once a config exists. Pressing it (a left-button
+  click, or Enter routed by the content area) creates a new untitled jot
+  in the home folder and opens it in the editor.
 - **Placeholder** — obvious stand-in text or markup meant to be
   replaced with real content. Placeholder strings live in named
   `*_PLACEHOLDER` constants or prop defaults next to their component.
@@ -54,6 +97,10 @@ Keep entries current as the app grows.
 - **Home folder** — the folder jotxt keeps its jots in, recorded as
   `home_dir` in the config file (`~/jotxt` by default). Creating the
   config creates the folder (expanding `~`) and the config file.
+- **Jot file** — a plain-text file in the home folder. A new one is
+  named `untitled-<unixtimestamp>.txt` (Unix seconds); when that name
+  already exists the timestamp is bumped to the next free one, so no
+  jot is ever overwritten. `src/logic/jot.ts` creates and saves them.
 
 ## Widgets
 

@@ -7,5 +7,6 @@ must not import `src/ui/`, `@opentui/*`, or `solid-js` (see the
 `no-restricted-imports` rule in `eslint.config.mjs`). This keeps logic
 testable with `bun test` alone, without a terminal renderer.
 
-Logic here today: `theme.ts`, the theme token resolver, and
-`config.ts`, which reads and writes `~/.config/jotxt/config.json`.
+Logic here today: `theme.ts`, the theme token resolver, `config.ts`,
+which reads and writes `~/.config/jotxt/config.json`, and `jot.ts`,
+which creates, renames, and saves jot files in the home folder.

@@ -4,11 +4,12 @@ A keyboard-first plain-text jotting pad for the terminal. Bun +
 TypeScript, ESM-only, built on [OpenTUI](https://opentui.com) with the
 Solid bindings.
 
-> **Early in development.** The app is a scaffold: the main screen
-> reads `~/.config/jotxt/config.json`, showing either an inline setup
-> form (a `home_dir` input and a "Create config file" button) or a
-> placeholder "New file" button, and the real jotting behavior is
-> still to come.
+> **Early in development.** The app reads
+> `~/.config/jotxt/config.json` on the main screen, showing either an
+> inline setup form (a `home_dir` input and a "Create config file"
+> button) or a "New file" button that creates an untitled jot and opens
+> it in an editor (filename bar, text area, Save/Delete). Delete is
+> still a placeholder.
 
 ## Commands
 

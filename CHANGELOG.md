@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- Main-screen body: the content column (wordmark plus the config setup
+  form or New file button) now lives in its own `ContentArea`
+  component beside the `Sidebar`, leaving `MainScreen` as the screen
+  skeleton.
 - Onboarding is now inline on the main screen: without a valid
   config the body shows a "No config detected" note, a `home_dir`
   input prefilled with `~/jotxt`, a "Create config file" button, and
@@ -27,6 +31,33 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- Editor: the New file button now creates `untitled-<unixtimestamp>.txt`
+  in the home folder (bumping the timestamp past any existing name, so
+  no jot is overwritten) and opens it in an editor that fills the
+  content area: an editable filename bar with a Rename button on its
+  right (the bar's border highlights while either is focused, and typed
+  text is sanitized into a safe file name), a multiline text area, and
+  an action bar with Save on the left and Delete on the right. Rename
+  commits the edited name to disk (edges trimmed, `.txt` added when
+  missing, never overwriting another file) after saving the text area,
+  then reloads the renamed file so the editor rebinds to it; Save
+  writes the text back atomically, and Delete is a layout placeholder
+  for now.
+  Tab/Shift+Tab walk the controls, the arrow keys bridge the filename
+  bar and the text area (down commits a pending name first), and Enter
+  activates the focused button; a successful rename hands the keyboard
+  to the text area.
+- Sidebar resize handle: the sidebar's right edge can be dragged with
+  the mouse to resize the column, clamped so the sidebar keeps a minimum
+  width and the content area stays usable. The handle shows a
+  column-resize pointer and highlights with the `primary` token while
+  hovered or dragged.
+- Main-screen sidebar — the body now splits into two columns: a
+  fixed-width sidebar on the left and the content area (wordmark plus
+  the config setup form or New file button) on the right. The sidebar
+  paints the `surface` background, so it reads as a separate panel from
+  the terminal-background content area, and shows "sidebar content" as
+  placeholder text for now.
 - Config file — `~/.config/jotxt/config.json`, read once at startup,
   with `home_dir` as its only field (`~/jotxt` by default). Missing,
   unreadable, invalid, or incomplete files count as "not set up".
@@ -34,7 +65,7 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
   unit-tested.
 - Onboarding state: without a config the body shows the inline
   config setup form; with one it swaps it for a focused "▤ New file"
-  button (a placeholder until the jotting flow lands).
+  button that opens the editor.
 - `surface` theme token — the raised-surface background: the
   terminal's reported default background tinted 15% toward its
   muted slot (a shade of the user's own scheme, visible by
