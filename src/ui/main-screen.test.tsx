@@ -49,6 +49,7 @@ describe("App", () => {
         (value) =>
           value.includes("Header left") &&
           value.includes("Header right") &&
+          value.includes("sidebar content") &&
           value.includes("No config detected") &&
           value.includes("Create config file") &&
           value.includes("Footer left") &&
@@ -63,6 +64,23 @@ describe("App", () => {
       )
       expect(noteRowIndex).toBeGreaterThan(1)
       expect(noteRowIndex).toBeLessThan(HEIGHT - 2)
+      // Sidebar column: the placeholder padded one cell in, in a body
+      // row, with the content area starting to its right.
+      const sidebarRowIndex = rows.findIndex((row) =>
+        row.includes("sidebar content"),
+      )
+      expect(sidebarRowIndex).toBeGreaterThan(1)
+      expect(sidebarRowIndex).toBeLessThan(HEIGHT - 2)
+      const sidebarColumn = (rows[sidebarRowIndex] ?? "").indexOf(
+        "sidebar content",
+      )
+      expect(sidebarColumn).toBe(1)
+      const noteColumn = (rows[noteRowIndex] ?? "").indexOf(
+        "No config detected",
+      )
+      expect(noteColumn).toBeGreaterThan(
+        sidebarColumn + "sidebar content".length,
+      )
       // Wordmark: six rows of block glyphs — fat █ strokes and thin
       // ╔╗║╚╝═ outlines — sit one gap row above the note, fully inside
       // the body between the dividers.
