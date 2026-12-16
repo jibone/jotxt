@@ -9,10 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
-- Setup modal submit now persists: it saves the home folder and writes
-  `~/.config/jotxt/config.json` (creating both directories), closes on
-  success, and stays open with an error line when the write fails. The
-  modal reserves that line as a tenth row.
+- Onboarding is now inline on the main screen: without a valid
+  config the body shows a "No config detected" note, a `home_dir`
+  input prefilled with `~/jotxt`, a "Create config file" button, and
+  the config path hint. Enter in the input (or on the button, reached
+  with Tab or the down arrow) writes `~/.config/jotxt/config.json`,
+  creating it and the home folder, then swaps the form for the "New
+  file" button; a failed write shows an error line.
 - Main-screen body: the "Hello world" placeholder is now a block-font
   "jotxt" ASCII wordmark with a "Body note" placeholder beneath; the
   note slot is the future home of version or updates info. The
@@ -29,21 +32,10 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
   unreadable, invalid, or incomplete files count as "not set up".
   Reading and writing live in `src/logic/config.ts`, renderer-free and
   unit-tested.
-- Onboarding state: without a config the body keeps the empty state
-  ("No home folder detected" + "Set up home folder"); with one it
-  swaps them for a focused "▤ New file" button (a placeholder until
-  the jotting flow lands).
-- Setup flow for the home folder — the body note now reads the
-  empty state ("No home folder detected") with a focused "Set up
-  home folder" button beneath. Enter or a mouse click opens the
-  "Set up home folder" modal: a centered panel on the new `surface`
-  token, its header riding the top border as the box title, a
-  "Your jotxt notes home folder:" field label above a muted input field
-  prefilled with `~/jotxt` (editable), a focused "Submit" button,
-  and an error line. While the modal is open the body content steps
-  aside, and the opening Enter is consumed so it cannot submit the
-  freshly focused input.
-- `surface` theme token — the panel/dialog background: the
+- Onboarding state: without a config the body shows the inline
+  config setup form; with one it swaps it for a focused "▤ New file"
+  button (a placeholder until the jotting flow lands).
+- `surface` theme token — the raised-surface background: the
   terminal's reported default background tinted 15% toward its
   muted slot (a shade of the user's own scheme, visible by
   construction), falling back to the conventional dim panel slot

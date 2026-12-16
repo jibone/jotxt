@@ -18,29 +18,28 @@ Keep entries current as the app grows.
   right section aligns right.
 - **Body** — the area between the header and the footer, bounded by
   the dividers. The screen's main content: the wordmark plus one of
-  two states — the no-home-folder empty state, or the New file button
-  once a config exists. It steps aside while the setup modal is open.
+  two states — the config setup form, or the New file button once a
+  config exists.
 - **Wordmark** — the ASCII-font app name centered in the body, drawn
   row by row (each row a clipped copy of the whole wordmark) so its
   strokes can fade from top to bottom.
 - **Divider** — the full-width, one-row rule between header and body,
   and between body and footer.
-- **Empty state** — the body's unconfigured content: the note "No
-  home folder detected" and the focused setup button beneath it.
-- **Setup button** — the focused button under the body note, shown
-  only while no config exists. Enter (while the modal is closed) or a
-  left-button mouse click opens the setup modal.
+- **Config setup** — the body's unconfigured content, the inline
+  first-run form under the wordmark: the note "No config detected", a
+  `home_dir` field row (label plus an input prefilled with `~/jotxt`),
+  the Create config file button, and the config path hint. Enter in
+  the input, or on the button after Tab or the down arrow moves focus
+  to it, creates the config file and the home folder it names; a
+  failed write shows an error line.
+- **Create config file button** — the button under the field row. Tab
+  or the down arrow from the input focuses it; Enter or a left-button
+  mouse click submits the form.
+- **Config path hint** — the muted line under the button naming where
+  the config lives: `~/.config/jotxt/config.json`.
 - **New file button** — the focused `▤ New file` button that replaces
-  the empty state once a config exists. Its action is a placeholder
-  until the jotting flow lands.
-- **Setup modal** — the "Set up home folder" dialog: a centered
-  panel on the `surface` token, its header riding the top border
-  as the box title, a "Your jotxt notes home folder:" field label above a
-  muted input field prefilled with `~/jotxt`, a focused Submit
-  button, and an error line. Enter in the input and the Submit
-  button save the config (and create the home folder); on success
-  the modal closes, on failure it stays open showing the error.
-  Esc dismisses it.
+  the config setup form once a config exists. Its action is a
+  placeholder until the jotting flow lands.
 - **Placeholder** — obvious stand-in text or markup meant to be
   replaced with real content. Placeholder strings live in named
   `*_PLACEHOLDER` constants or prop defaults next to their component.
@@ -51,10 +50,10 @@ Keep entries current as the app grows.
   `~/.config/jotxt/config.json`: JSON with `home_dir` today, more
   fields as the app grows. Read once at startup; a missing,
   unreadable, invalid, or incomplete file counts as "not set up" and
-  shows the empty state. The setup modal writes it.
+  shows the config setup form. The form writes it.
 - **Home folder** — the folder jotxt keeps its jots in, recorded as
-  `home_dir` in the config file (`~/jotxt` by default). Saving the
-  setup creates the folder (expanding `~`) and the config file.
+  `home_dir` in the config file (`~/jotxt` by default). Creating the
+  config creates the folder (expanding `~`) and the config file.
 
 ## Widgets
 
@@ -89,10 +88,10 @@ jotxt has no colorscheme of its own; it follows the terminal's.
 - **Theme mode** — `"dark"` or `"light"`, reported by the terminal
   (Mode 2031) or inferred from the reported background color. Picked
   slots adapt to it when the terminal reports no slot colors.
-- **Surface** — the panel/dialog background token: the terminal's
-  reported background tinted 15% toward its muted slot, so a panel
-  reads as raised while staying a shade of the user's own scheme.
-  The conventional dim panel slot (8, bright black) when the
+- **Surface** — the raised-surface background token: the terminal's
+  reported background tinted 15% toward its muted slot, so panels and
+  buttons read as raised while staying a shade of the user's own
+  scheme. The conventional dim panel slot (8, bright black) when the
   terminal stayed silent about either color.
 - **Gradient stops** — per-row fade colors for the wordmark, blended
   between the reported hexes of the slots the `primary`, `secondary`,
