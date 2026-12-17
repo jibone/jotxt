@@ -9,6 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- Editor: the Save/Delete action bar now sits in a rounded border,
+  matching the filename bar and the text area.
 - Main-screen body: the content column (wordmark plus the config setup
   form or New file button) now lives in its own `ContentArea`
   component beside the `Sidebar`, leaving `MainScreen` as the screen

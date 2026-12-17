@@ -8,8 +8,9 @@ import { createSignal, Show } from "solid-js"
 import type { Component } from "solid-js"
 import type { JotFile, RenamedJot } from "../logic/jot"
 import { finalizeFileName, renameJot, saveJot } from "../logic/jot"
-import { Button } from "./button"
+import { ActionBar } from "./action-bar"
 import { FilenameBar } from "./filename-bar"
+import { JotTextArea } from "./jot-text-area"
 import { useTheme } from "./theme-provider"
 
 export interface EditorProps {
@@ -24,69 +25,6 @@ export interface EditorProps {
 /** Controls that can own the keyboard, in Tab order. */
 const FOCUS_ORDER = ["name", "rename", "content", "save", "delete"] as const
 type FocusTarget = (typeof FOCUS_ORDER)[number]
-
-interface ActionBarProps {
-  saveFocused: boolean
-  deleteFocused: boolean
-  onSave: () => void
-  onDelete: () => void
-}
-
-/** Bottom bar: Save on the left, Delete on the right. */
-const ActionBar: Component<ActionBarProps> = (props) => {
-  return (
-    <box
-      marginTop={1}
-      width="100%"
-      flexDirection="row"
-      justifyContent="space-between"
-    >
-      <Button label="Save" focused={props.saveFocused} onPress={props.onSave} />
-      <Button
-        label="Delete"
-        focused={props.deleteFocused}
-        onPress={props.onDelete}
-      />
-    </box>
-  )
-}
-
-interface JotTextAreaProps {
-  content: string
-  focused: boolean
-  onFocus: () => void
-  contentRef: (area: TextareaRenderable) => void
-}
-
-/** The jot itself: the multiline plain-text editor filling the middle. */
-const JotTextArea: Component<JotTextAreaProps> = (props) => {
-  const t = useTheme()
-  return (
-    <box
-      flexGrow={1}
-      flexBasis={0}
-      border
-      borderStyle="rounded"
-      borderColor={t().surface}
-      paddingX={1}
-    >
-      <textarea
-        ref={(el) => props.contentRef(el)}
-        width="100%"
-        height="100%"
-        initialValue={props.content}
-        focused={props.focused}
-        wrapMode="word"
-        textColor={t().fg}
-        focusedTextColor={t().fg}
-        backgroundColor={t().bg}
-        focusedBackgroundColor={t().bg}
-        cursorColor={t().cursor}
-        onMouseDown={() => props.onFocus()}
-      />
-    </box>
-  )
-}
 
 /** What the key router reads from the editor: the focused control, the
  *  two text renderables, and the actions it can trigger. */
