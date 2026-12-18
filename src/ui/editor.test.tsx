@@ -102,9 +102,9 @@ describe("Editor", () => {
       // at the right edge of the same row.
       expect(save.row).toBeGreaterThan(name.row)
       expect(del.row).toBe(save.row)
-      // The chip sits flush with the left edge; its label is one cell
-      // in, at the chip's padding.
-      expect(save.column).toBe(1)
+      // The bar's border and padding put the chip at column 2; its
+      // label is one cell in, at the chip's padding.
+      expect(save.column).toBe(3)
       expect(del.column).toBeGreaterThan(save.column)
       expect(del.column).toBeGreaterThan(WIDTH / 2)
     } finally {
