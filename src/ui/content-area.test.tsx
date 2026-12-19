@@ -11,6 +11,10 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createSignal } from "solid-js"
+import type { JotxtConfig } from "../logic/config"
+import { createJot, readJot } from "../logic/jot"
+import type { JotFile, RenamedJot } from "../logic/jot"
 import { ContentArea } from "./content-area"
 
 const WIDTH = 60
@@ -45,9 +49,53 @@ function labelAt(
   return { row, column: (rows[row] ?? "").indexOf(needle) }
 }
 
-/** The jot folder inside the sandboxed home. */
+/** The folder jotxt keeps the test's jots in. */
 function jotDir(): string {
   return join(home, "jotxt")
+}
+
+/** ContentArea with the workspace state the main screen normally owns:
+ *  the open jot, its error line, and the create/rename handlers that
+ *  update it. */
+function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
+  const [jot, setJot] = createSignal<JotFile | null>(null)
+  const [error, setError] = createSignal<string | null>(null)
+
+  const create = (): boolean => {
+    if (props.config === null) return false
+    const created = createJot(props.config.home_dir)
+    if (created === null) {
+      setError("Could not create file")
+      return false
+    }
+    setError(null)
+    setJot(created)
+    return true
+  }
+
+  const adoptRenamed = (renamed: RenamedJot, savedContent: string): void => {
+    const reloaded = readJot(renamed.path)
+    setJot({
+      path: renamed.path,
+      name: renamed.name,
+      content: reloaded?.content ?? savedContent,
+    })
+  }
+
+  return (
+    <ContentArea
+      config={props.config}
+      onCreateConfig={noopCreate}
+      active={true}
+      jot={jot()}
+      error={error()}
+      onCreateJot={create}
+      onRenamed={adoptRenamed}
+      onContentChange={() => undefined}
+      onSaved={() => undefined}
+      onFocusContent={() => undefined}
+    />
+  )
 }
 
 /** The single jot file in the home folder. */
@@ -73,18 +121,21 @@ async function editName(
   current: string,
   name: string,
 ): Promise<void> {
-  setup.mockInput.pressTab({ shift: true })
-  setup.mockInput.pressArrow("left")
+  // Text area → Save → Delete → filename input (forward Tab order).
+  setup.mockInput.pressTab()
+  setup.mockInput.pressTab()
+  setup.mockInput.pressTab()
+  setup.mockInput.pressKey("END")
   for (let i = 0; i < current.length; i++) setup.mockInput.pressBackspace()
   await setup.mockInput.typeText(name)
 }
 
 describe("ContentArea", () => {
   test("without a config renders the setup form, not the New file button", async () => {
-    const setup = await testRender(
-      () => <ContentArea config={null} onCreateConfig={noopCreate} />,
-      { width: WIDTH, height: HEIGHT },
-    )
+    const setup = await testRender(() => <Harness config={null} />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
     try {
       const frame = await setup.waitForFrame((value) =>
         value.includes("No config detected"),
@@ -98,12 +149,7 @@ describe("ContentArea", () => {
 
   test("an existing config renders the New file button instead of the form", async () => {
     const setup = await testRender(
-      () => (
-        <ContentArea
-          config={{ home_dir: "~/jotxt" }}
-          onCreateConfig={noopCreate}
-        />
-      ),
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -119,12 +165,7 @@ describe("ContentArea", () => {
 
   test("clicking New file creates an untitled jot and opens the editor", async () => {
     const setup = await testRender(
-      () => (
-        <ContentArea
-          config={{ home_dir: "~/jotxt" }}
-          onCreateConfig={noopCreate}
-        />
-      ),
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -150,12 +191,7 @@ describe("ContentArea", () => {
 
   test("renaming through the editor reloads the open jot", async () => {
     const setup = await testRender(
-      () => (
-        <ContentArea
-          config={{ home_dir: "~/jotxt" }}
-          onCreateConfig={noopCreate}
-        />
-      ),
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -174,12 +210,7 @@ describe("ContentArea", () => {
 
   test("renaming saves the text typed so far", async () => {
     const setup = await testRender(
-      () => (
-        <ContentArea
-          config={{ home_dir: "~/jotxt" }}
-          onCreateConfig={noopCreate}
-        />
-      ),
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -197,12 +228,7 @@ describe("ContentArea", () => {
 
   test("ArrowDown commits the name and returns to the text area", async () => {
     const setup = await testRender(
-      () => (
-        <ContentArea
-          config={{ home_dir: "~/jotxt" }}
-          onCreateConfig={noopCreate}
-        />
-      ),
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {
@@ -225,12 +251,7 @@ describe("ContentArea", () => {
 
   test("a taken name keeps the draft and the file", async () => {
     const setup = await testRender(
-      () => (
-        <ContentArea
-          config={{ home_dir: "~/jotxt" }}
-          onCreateConfig={noopCreate}
-        />
-      ),
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
     )
     try {

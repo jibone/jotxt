@@ -17,27 +17,37 @@ Keep entries current as the app grows.
   inside the header and footer. The left section aligns left; the
   right section aligns right.
 - **Body** — the area between the header and the footer, bounded by
-  the dividers. Split into two columns: the sidebar on the left and the
-  content area on the right.
-- **Sidebar** — the body's left column (`src/ui/sidebar.tsx`): a
+  the dividers. Split into two columns: the content area on the left
+  and the sidebar on the right.
+- **Sidebar** — the body's right column (`src/ui/sidebar.tsx`): a
   full-height panel painted with the `surface` background so it reads
-  as separate from the terminal-background content area beside it,
-  showing placeholder text for now. Its right edge is a drag handle:
-  dragging it with the mouse resizes the column within bounds (both
-  the sidebar and the content area keep a minimum width), and it
-  highlights with the `primary` token while hovered or dragged.
-- **Content area** — the body's right column
+  as separate from the terminal-background content area beside it. It
+  composes the sidebar's widgets — today just the home folder's jot
+  list (see **Jot list**) — with more to stack above it later. Its left edge is
+  a drag handle: dragging it with the mouse resizes the column within
+  bounds (both the sidebar and the content area keep a minimum width),
+  and it highlights with the `primary` token while the sidebar has the
+  keyboard, or is hovered or dragged.
+- **Content area** — the body's left column
   (`src/ui/content-area.tsx`): the screen's main content, the wordmark
   plus one of three states — the config setup form while no config
   exists, the New file button once one does, or the editor for an open
   jot.
+- **Pane focus** — which body column owns the keyboard: the content
+  area or the sidebar. Shift+Tab from the editor moves it to the
+  sidebar; Tab, Enter, or Escape in the sidebar gives it back. The
+  inactive column keeps its state but takes no keys, and its focused
+  controls render unfocused. The sidebar shows focus with a `primary`
+  left rule and a filled selected row; without focus the row stays
+  marked as `primary` text.
 - **Editor** — the content area's jotting state
   (`src/ui/editor.tsx`): the filename bar on top, the text area filling
   the middle, and the action bar at the bottom. The text area is
-  focused on open; Tab/Shift+Tab walk the controls, the arrow keys
-  bridge the filename bar and the text area (down commits the edited
-  name and enters the text, up from its first line returns, right at
-  the end of the name reaches Rename, left comes back).
+  focused on open; Tab walks the controls, Shift+Tab leaves the editor
+  for the sidebar list, and the arrow keys bridge the filename bar and
+  the text area (down commits the edited name and enters the text, up
+  from its first line returns, right at the end of the name reaches
+  Rename, left comes back).
 - **Filename bar** — the editor's full-width top row
   (`src/ui/filename-bar.tsx`): an editable input prefilled with the
   jot's filename, and the Rename button at its right end. Typed text is
@@ -66,7 +76,9 @@ Keep entries current as the app grows.
   row by row (each row a clipped copy of the whole wordmark) so its
   strokes can fade from top to bottom.
 - **Divider** — the full-width, one-row rule between header and body,
-  and between body and footer.
+  and between body and footer; also used to underline entries inside a
+  panel (the sidebar list). Takes an optional `borderColor`,
+  defaulting to the `border` token.
 - **Config setup** — the body's unconfigured content, the inline
   first-run form under the wordmark: the note "No config detected", a
   `home_dir` field row (label plus an input prefilled with `~/jotxt`),
@@ -82,7 +94,8 @@ Keep entries current as the app grows.
 - **New file button** — the focused `▤ New file` button that replaces
   the config setup form once a config exists. Pressing it (a left-button
   click, or Enter routed by the content area) creates a new untitled jot
-  in the home folder and opens it in the editor.
+  in the home folder and opens it in the editor, refreshing the sidebar
+  list and selecting the new jot.
 - **Placeholder** — obvious stand-in text or markup meant to be
   replaced with real content. Placeholder strings live in named
   `*_PLACEHOLDER` constants or prop defaults next to their component.
@@ -100,7 +113,32 @@ Keep entries current as the app grows.
 - **Jot file** — a plain-text file in the home folder. A new one is
   named `untitled-<unixtimestamp>.txt` (Unix seconds); when that name
   already exists the timestamp is bumped to the next free one, so no
-  jot is ever overwritten. `src/logic/jot.ts` creates and saves them.
+  jot is ever overwritten. `src/logic/jot.ts` creates, saves, and lists
+  them.
+- **Selected jot / open jot** — the selected jot is the sidebar entry
+  highlighted with the `primary` background; the open jot is the one the
+  editor shows. They can differ while browsing: the arrow keys move the
+  highlight and Enter opens it, while a click opens the row directly.
+  Creating or renaming a jot moves both to the new file, and opening
+  another jot first saves the open one's latest text, so switching never
+  loses a draft.
+
+- **Jot list** — the sidebar's list of jots (`JotList` in
+  `src/ui/jot-list.tsx`, fed by `listJots` in `src/logic/jot.ts`):
+  every regular `.txt` file in the home folder,
+  titled by its file name without the `.txt` extension, most recently
+  modified first (ties ordered by title). Each entry is a full-width
+  row underlined by a divider; the selected jot is filled with the
+  `primary` background while the list has focus (and kept scrolled into
+  view), and shown as `primary` text otherwise. A left click selects
+  a row, opens it in the editor, and moves the keyboard there; with the
+  list focused, Up/Down move the selection and Enter opens it. The list
+  scrolls when it outgrows the panel,
+  and a missing or unreadable folder lists nothing. It is read at mount,
+  whenever the config changes, and after a jot is created, renamed, or
+  saved with changed content, so the most recently edited jot sits on
+  top; merely opening a jot leaves the order alone, and file changes
+  made outside the app are not watched yet.
 
 ## Widgets
 
