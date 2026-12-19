@@ -15,6 +15,7 @@ describe("JotTextArea", () => {
           content="hello jot"
           focused={false}
           onFocus={() => undefined}
+          onContentChange={() => undefined}
           contentRef={(el) => (area = el)}
         />
       ),
@@ -36,6 +37,7 @@ describe("JotTextArea", () => {
           content="hello"
           focused={false}
           onFocus={() => (focused = true)}
+          onContentChange={() => undefined}
           contentRef={() => undefined}
         />
       ),
@@ -46,6 +48,31 @@ describe("JotTextArea", () => {
       await setup.mockMouse.click(5, 2)
       await setup.flush()
       expect(focused).toBe(true)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("reports the text on every edit", async () => {
+    let latest = ""
+    const setup = await testRender(
+      () => (
+        <JotTextArea
+          content="hello"
+          focused={true}
+          onFocus={() => undefined}
+          onContentChange={(content) => (latest = content)}
+          contentRef={() => undefined}
+        />
+      ),
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      await setup.waitForFrame((value) => value.includes("hello"))
+      setup.mockInput.pressKey("END")
+      await setup.mockInput.typeText("!")
+      await setup.waitForFrame((value) => value.includes("hello!"))
+      expect(latest).toBe("hello!")
     } finally {
       setup.renderer.destroy()
     }

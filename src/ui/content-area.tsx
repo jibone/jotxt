@@ -1,8 +1,7 @@
 import { useKeyboard } from "@opentui/solid"
-import { createSignal, Show } from "solid-js"
+import { Show } from "solid-js"
 import type { Component } from "solid-js"
 import type { JotxtConfig } from "../logic/config"
-import { createJot, readJot } from "../logic/jot"
 import type { JotFile, RenamedJot } from "../logic/jot"
 import { Button } from "./button"
 import { ConfigSetup } from "./config-setup"
@@ -15,51 +14,49 @@ export interface ContentAreaProps {
   config: JotxtConfig | null
   /** Creates the config for a home folder; true when it was written. */
   onCreateConfig: (homeDir: string) => boolean
+  /** Whether this column owns the keyboard (the sidebar is the other
+   *  pane). */
+  active: boolean
+  /** The jot open in the editor, or null when none is. */
+  jot: JotFile | null
+  /** Workspace error to show under the content (save/open/create). */
+  error: string | null
+  /** Creates and opens a new jot; false when it could not be made. */
+  onCreateJot: () => boolean
+  /** Adopts a committed rename: the new identity plus the content that
+   *  was saved just before renaming. */
+  onRenamed: (renamed: RenamedJot, savedContent: string) => void
+  /** The editor's latest text, reported for autosave on file switches. */
+  onContentChange: (content: string) => void
+  /** The editor wrote its jot, so the sidebar list should be re-read. */
+  onSaved: () => void
+  /** The user reached into this column (click, key) while the sidebar
+   *  had the keyboard. */
+  onFocusContent: () => void
 }
 
-/** The body's right column: the wordmark plus one of three states — the
+/** The body's left column: the wordmark plus one of three states — the
  *  inline config setup form while no config exists, the focused
  *  "New file" button once one does, or the editor for an open jot. */
 export const ContentArea: Component<ContentAreaProps> = (props) => {
   const t = useTheme()
-  const [jot, setJot] = createSignal<JotFile | null>(null)
-  const [error, setError] = createSignal<string | null>(null)
-
-  /** Creates an untitled jot in the home folder and opens it; a failure
-   *  keeps the button state and shows an error line. */
-  const openNewJot = (): void => {
-    if (props.config === null) return
-    const created = createJot(props.config.home_dir)
-    if (created === null) {
-      setError("Could not create file")
-      return
-    }
-    setError(null)
-    setJot(created)
-  }
 
   useKeyboard((key) => {
-    if (key.name === "return" && jot() === null && props.config !== null) {
+    if (
+      key.name === "return" &&
+      props.active &&
+      props.jot === null &&
+      props.config !== null
+    ) {
       key.stopPropagation()
-      openNewJot()
+      props.onCreateJot()
     }
   })
-
-  /** Reloads a just-renamed jot from disk and swaps it in; the keyed
-   *  Show then remounts the editor from the fresh file. */
-  const adoptRenamed = (renamed: RenamedJot, savedContent: string): void => {
-    const reloaded = readJot(renamed.path)
-    setJot({
-      path: renamed.path,
-      name: renamed.name,
-      content: reloaded?.content ?? savedContent,
-    })
-  }
 
   return (
     <box flexGrow={1} flexBasis={0} flexDirection="column">
       <Show
-        when={jot()}
+        when={props.jot}
         keyed
         fallback={
           <box
@@ -76,23 +73,33 @@ export const ContentArea: Component<ContentAreaProps> = (props) => {
                 <box marginTop={1}>
                   <Button
                     label="▤ New file"
-                    focused={true}
-                    onPress={openNewJot}
+                    focused={props.active}
+                    onPress={props.onCreateJot}
                   />
                 </box>
               }
             >
               <ConfigSetup onCreate={props.onCreateConfig} />
             </Show>
-            <Show when={error() !== null}>
+            <Show when={props.error !== null}>
               <text marginTop={1} fg={t().danger}>
-                {error()}
+                {props.error}
               </text>
             </Show>
           </box>
         }
       >
-        {(file: JotFile) => <Editor file={file} onRenamed={adoptRenamed} />}
+        {(file: JotFile) => (
+          <Editor
+            file={file}
+            active={props.active}
+            error={props.error}
+            onRenamed={props.onRenamed}
+            onContentChange={props.onContentChange}
+            onSaved={props.onSaved}
+            onFocusContent={props.onFocusContent}
+          />
+        )}
       </Show>
     </box>
   )

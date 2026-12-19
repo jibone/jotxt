@@ -9,6 +9,24 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- Sidebar: merely opening a jot no longer reorders the list. The
+  autosave before a switch, and the Save button, write only when the
+  text changed, so a file's modified time moves only on real edits.
+- Editor: Shift+Tab now leaves the editor for the sidebar list; Tab
+  still cycles its controls forward.
+- Main screen: the sidebar now sits on the right of the body, with its
+  resize handle on its left edge (dragging left widens it).
+- Sidebar: the jot list now scrolls inside its panel instead of
+  collapsing the file names when the folder holds more jots than the
+  panel has rows.
+- Sidebar: jot entries are now underlined by subtle dividers, and the
+  `Divider` component takes an optional `borderColor` (defaulting to
+  the `border` token) so panels can tune the rule's color.
+- Sidebar: the placeholder text is gone; it now lists the home
+  folder's jot files, titled by file name without the `.txt`
+  extension, most recently modified first. The list is read at mount
+  and on config changes; files changed while the app runs are not
+  watched yet.
 - Editor: the Save/Delete action bar now sits in a rounded border,
   matching the filename bar and the text area.
 - Main-screen body: the content column (wordmark plus the config setup
@@ -33,6 +51,21 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- Sidebar focus cue: while the jot list has the keyboard, the sidebar's
+  left rule turns `primary` and the selected row is filled with it;
+  without focus the row stays marked as `primary` text, so it is clear
+  where the arrow keys will go.
+- Sidebar: the list is re-read after every save that changed a jot's
+  text — the Save button and the autosave that runs before switching
+  jots or creating a new one — so the most recently edited file moves
+  to the top of the modified-time order.
+- Sidebar: the jot list is now selectable and linked to the editor.
+  Shift+Tab moves the keyboard into the list, Up/Down highlight an entry
+  with the `primary` background, and Enter opens it in the editor (Tab or
+  Escape returns); a left click highlights a row, opens it, and focuses
+  the editor. The highlighted row scrolls into view, creating or renaming
+  a jot refreshes the list and selects the new file, and switching jots
+  saves the open one's text first.
 - Editor: the New file button now creates `untitled-<unixtimestamp>.txt`
   in the home folder (bumping the timestamp past any existing name, so
   no jot is overwritten) and opens it in an editor that fills the

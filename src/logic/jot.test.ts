@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -11,6 +13,7 @@ import { join } from "node:path"
 import {
   createJot,
   finalizeFileName,
+  listJots,
   readJot,
   renameJot,
   sanitizeFileName,
@@ -88,6 +91,60 @@ describe("readJot", () => {
   test("returns null for a missing file", () => {
     const home = tempDir()
     expect(readJot(join(home, "missing.txt"))).toBeNull()
+  })
+})
+
+describe("listJots", () => {
+  test("lists only .txt files, titled without the extension", () => {
+    const home = tempDir()
+    writeFileSync(join(home, "note.txt"), "")
+    writeFileSync(join(home, "other.md"), "")
+    mkdirSync(join(home, "folder.txt"))
+    const jots = listJots(home)
+    expect(jots).toEqual([
+      {
+        path: join(home, "note.txt"),
+        title: "note",
+        modifiedAt: expect.any(Number),
+      },
+    ])
+  })
+
+  test("orders most recently modified first", () => {
+    const home = tempDir()
+    const older = join(home, "older.txt")
+    const newer = join(home, "newer.txt")
+    writeFileSync(older, "")
+    writeFileSync(newer, "")
+    utimesSync(older, new Date(1_000), new Date(1_000))
+    utimesSync(newer, new Date(2_000), new Date(2_000))
+    expect(listJots(home).map((jot) => jot.title)).toEqual(["newer", "older"])
+  })
+
+  test("ties in modified time order by title", () => {
+    const home = tempDir()
+    for (const name of ["b.txt", "a.txt"]) {
+      writeFileSync(join(home, name), "")
+      utimesSync(join(home, name), new Date(1_000), new Date(1_000))
+    }
+    expect(listJots(home).map((jot) => jot.title)).toEqual(["a", "b"])
+  })
+
+  test("lists nothing for a missing folder", () => {
+    expect(listJots(join(tempDir(), "missing"))).toEqual([])
+  })
+
+  test("expands a leading ~ against HOME", () => {
+    const home = tempDir()
+    const previous = process.env.HOME
+    process.env.HOME = home
+    try {
+      writeFileSync(join(home, "note.txt"), "")
+      expect(listJots("~").map((jot) => jot.title)).toEqual(["note"])
+    } finally {
+      if (previous === undefined) delete process.env.HOME
+      else process.env.HOME = previous
+    }
   })
 })
 

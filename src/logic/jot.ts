@@ -3,14 +3,17 @@
  * `createJot` makes a fresh, empty `untitled-<unixtimestamp>.txt` (never
  * overwriting an existing file); `renameJot` commits a sanitized,
  * `.txt`-suffixed name; `saveJot` writes an open jot's text back
- * atomically. Paths and file I/O only, no renderer.
+ * atomically; `listJots` reads the folder back for the sidebar. Paths
+ * and file I/O only, no renderer.
  */
 import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs"
 import { basename, dirname, join } from "node:path"
@@ -27,6 +30,14 @@ export interface JotFile {
 export interface RenamedJot {
   readonly path: string
   readonly name: string
+}
+
+/** A jot as the sidebar lists it: its path, display title (the file
+ *  name without the `.txt` extension), and modified time. */
+export interface JotSummary {
+  readonly path: string
+  readonly title: string
+  readonly modifiedAt: number
 }
 
 /** The name of a fresh jot, keyed by a Unix timestamp in seconds. */
@@ -93,6 +104,40 @@ export function readJot(path: string): JotFile | null {
   } catch {
     return null
   }
+}
+
+/** Lists the jots in `homeDir` (expanding `~`), most recently modified
+ *  first. Only regular files carrying the `.txt` extension count; ties
+ *  in modified time order by title so the list is stable. A missing or
+ *  unreadable folder lists nothing, and a file that vanishes mid-listing
+ *  is skipped. */
+export function listJots(homeDir: string): JotSummary[] {
+  const dir = expandHome(homeDir)
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return []
+  }
+  const jots: JotSummary[] = []
+  for (const name of names) {
+    if (!/\.txt$/iu.test(name)) continue
+    const path = join(dir, name)
+    try {
+      const stats = statSync(path)
+      if (!stats.isFile()) continue
+      jots.push({
+        path,
+        title: name.replace(/\.txt$/iu, ""),
+        modifiedAt: stats.mtimeMs,
+      })
+    } catch {
+      // The file vanished between listing and stat; skip it.
+    }
+  }
+  return jots.sort(
+    (a, b) => b.modifiedAt - a.modifiedAt || a.title.localeCompare(b.title),
+  )
 }
 
 /** Creates a new empty jot in `homeDir` (expanding `~`) and returns it

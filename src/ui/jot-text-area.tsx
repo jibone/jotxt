@@ -6,12 +6,15 @@ export interface JotTextAreaProps {
   content: string
   focused: boolean
   onFocus: () => void
+  /** The area's latest text, reported on every edit for autosave. */
+  onContentChange: (content: string) => void
   contentRef: (area: TextareaRenderable) => void
 }
 
 /** The jot itself: the multiline plain-text editor filling the middle. */
 export const JotTextArea: Component<JotTextAreaProps> = (props) => {
   const t = useTheme()
+  let area: TextareaRenderable | undefined
 
   return (
     <box
@@ -23,7 +26,10 @@ export const JotTextArea: Component<JotTextAreaProps> = (props) => {
       paddingX={1}
     >
       <textarea
-        ref={(el) => props.contentRef(el)}
+        ref={(el) => {
+          area = el
+          props.contentRef(el)
+        }}
         width="100%"
         height="100%"
         initialValue={props.content}
@@ -35,6 +41,9 @@ export const JotTextArea: Component<JotTextAreaProps> = (props) => {
         focusedBackgroundColor={t().bg}
         cursorColor={t().cursor}
         onMouseDown={() => props.onFocus()}
+        onContentChange={() => {
+          if (area !== undefined) props.onContentChange(area.plainText)
+        }}
       />
     </box>
   )

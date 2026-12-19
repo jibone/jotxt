@@ -16,10 +16,23 @@ import { useTheme } from "./theme-provider"
 export interface EditorProps {
   /** The open jot: its path, display name, and loaded contents. */
   file: JotFile
+  /** Whether the editor's column owns the keyboard. While the sidebar
+   *  has it, the editor keeps its state but takes no keys. */
+  active: boolean
+  /** Workspace error to show under the action bar, or null. */
+  error: string | null
   /** Adopts a committed rename: the new identity plus the content that
    *  was saved just before renaming. The owner swaps the jot, which
    *  remounts the editor from the renamed file. */
   onRenamed: (renamed: RenamedJot, savedContent: string) => void
+  /** The text area's latest text, reported for autosave on switches. */
+  onContentChange: (content: string) => void
+  /** A write reached the file, so the owner can re-read the list (the
+   *  saved jot moves to the top of the modified-time order). */
+  onSaved: () => void
+  /** A click or key reached into the editor while the sidebar had the
+   *  keyboard. */
+  onFocusContent: () => void
 }
 
 /** Controls that can own the keyboard, in Tab order. */
@@ -103,12 +116,15 @@ function routeEnterKey(key: KeyEvent, ctx: EditorKeyContext): boolean {
   return false
 }
 
-/** Routes a key to the editor's focused control: Tab cycles, arrows and
- *  Enter reach the focused control's neighbors or action. */
+/** Routes a key to the editor's focused control: Tab cycles (Shift+Tab
+ *  belongs to the owning screen, which leaves the editor for the
+ *  sidebar), arrows and Enter reach the focused control's neighbors or
+ *  action. */
 function routeEditorKey(key: KeyEvent, ctx: EditorKeyContext): void {
   if (key.name === "tab") {
+    if (key.shift) return
     key.stopPropagation()
-    cycleFocus(ctx, key.shift ? -1 : 1)
+    cycleFocus(ctx, 1)
     return
   }
   if (routeArrowKey(key, ctx) || routeEnterKey(key, ctx)) key.stopPropagation()
@@ -124,13 +140,87 @@ const ErrorLine: Component<{ message: string | null }> = (props) => {
   )
 }
 
+/** What the editor's write actions read and update. */
+interface EditorActionInput {
+  file: () => JotFile
+  name: () => string
+  contentArea: () => TextareaRenderable | undefined
+  setFocus: (target: FocusTarget) => void
+  setError: (message: string | null) => void
+  onRenamed: (renamed: RenamedJot, savedContent: string) => void
+  onSaved: () => void
+}
+
+/** Binds the editor's two write actions to the live renderables:
+ *  `save` writes the text area back to the jot's file, `rename` commits
+ *  the edited name and renames on disk. */
+function createEditorActions(input: EditorActionInput): {
+  save: () => void
+  rename: () => void
+} {
+  // What is already on disk; a no-op Save writes nothing, so it can't
+  // bump the jot's modified time (and reorder the sidebar).
+  let savedText = input.file().content
+
+  const save = (): void => {
+    const text = input.contentArea()?.plainText ?? ""
+    if (text === savedText) {
+      input.setError(null)
+      return
+    }
+    if (!saveJot(input.file().path, text)) {
+      input.setError("Could not save file")
+      return
+    }
+    savedText = text
+    input.setError(null)
+    input.onSaved()
+  }
+
+  /** Trim the name, add `.txt` when missing, save the text area, then
+   *  rename (never overwriting another). On success the owner swaps in
+   *  the renamed jot, remounting the editor from disk; on failure the
+   *  draft stays with an error line. */
+  const rename = (): void => {
+    const file = input.file()
+    const finalName = finalizeFileName(input.name())
+    if (finalName.length === 0) {
+      input.setError("Enter a file name")
+      return
+    }
+    if (finalName === file.name) {
+      input.setError(null)
+      input.setFocus("content")
+      return
+    }
+    const content = input.contentArea()?.plainText ?? ""
+    if (content !== savedText) {
+      if (!saveJot(file.path, content)) {
+        input.setError("Could not save file")
+        return
+      }
+      savedText = content
+      input.onSaved()
+    }
+    const renamed = renameJot(file.path, finalName)
+    if (renamed === null) {
+      input.setError("Could not rename file")
+      return
+    }
+    input.setError(null)
+    input.onRenamed(renamed, content)
+  }
+
+  return { save, rename }
+}
+
 /** The open jot's editor, filling the content area: a filename bar with a
  *  Rename button on its right, the text area in the middle, and an action
  *  bar with Save on the left and Delete on the right. The text area is
- *  focused on open; Tab and Shift+Tab walk the controls, the arrow keys
- *  bridge the filename bar and the text area, Enter commits a rename (or
- *  activates Save), and Save writes the text back to the jot's file.
- *  Delete is a layout placeholder for now. */
+ *  focused on open; Tab walks the controls, Shift+Tab leaves for the
+ *  sidebar, the arrow keys bridge the filename bar and the text area,
+ *  Enter commits a rename (or activates Save), and Save writes the text
+ *  back to the jot's file. Delete is a layout placeholder for now. */
 export const Editor: Component<EditorProps> = (props) => {
   // Edits to the name stay local until Rename commits them (and the
   // `.txt` extension) to disk.
@@ -141,43 +231,26 @@ export const Editor: Component<EditorProps> = (props) => {
   let contentArea: TextareaRenderable | undefined
   let nameInput: InputRenderable | undefined
 
-  /** Write the text area's text back to the open jot's file. */
-  const save = (): void => {
-    const saved = saveJot(props.file.path, contentArea?.plainText ?? "")
-    setError(saved ? null : "Could not save file")
-  }
+  const { save, rename } = createEditorActions({
+    file: () => props.file,
+    name,
+    contentArea: () => contentArea,
+    setFocus,
+    setError,
+    onRenamed: (renamed, savedContent) =>
+      props.onRenamed(renamed, savedContent),
+    onSaved: () => props.onSaved(),
+  })
 
-  /** Commit the edited name: trim it, add `.txt` when missing, save the
-   *  text area's contents, then rename the file on disk (never
-   *  overwriting another). On success the owner swaps in the renamed
-   *  jot, remounting the editor from disk; on failure the draft stays
-   *  with an error line. */
-  const rename = (): void => {
-    const finalName = finalizeFileName(name())
-    if (finalName.length === 0) {
-      setError("Enter a file name")
-      return
-    }
-    if (finalName === props.file.name) {
-      setError(null)
-      setFocus("content")
-      return
-    }
-    const content = contentArea?.plainText ?? ""
-    if (!saveJot(props.file.path, content)) {
-      setError("Could not save file")
-      return
-    }
-    const renamed = renameJot(props.file.path, finalName)
-    if (renamed === null) {
-      setError("Could not rename file")
-      return
-    }
-    setError(null)
-    props.onRenamed(renamed, content)
+  /** Moves the editor's own focus and tells the owner its column is
+   *  active again (a click can reach here while the sidebar has it). */
+  const focusControl = (target: FocusTarget): void => {
+    setFocus(target)
+    props.onFocusContent()
   }
 
   useKeyboard((key) => {
+    if (!props.active) return
     routeEditorKey(key, {
       focus,
       contentArea: () => contentArea,
@@ -192,13 +265,13 @@ export const Editor: Component<EditorProps> = (props) => {
     <box flexGrow={1} flexBasis={0} flexDirection="column">
       <FilenameBar
         name={name()}
-        focused={focus() === "name"}
-        renameFocused={focus() === "rename"}
+        focused={props.active && focus() === "name"}
+        renameFocused={props.active && focus() === "rename"}
         onInput={(value) => setEditedName(value)}
         onSubmit={rename}
-        onFocus={() => setFocus("name")}
+        onFocus={() => focusControl("name")}
         onRename={() => {
-          setFocus("rename")
+          focusControl("rename")
           rename()
         }}
         inputRef={(el) => (nameInput = el)}
@@ -206,22 +279,23 @@ export const Editor: Component<EditorProps> = (props) => {
 
       <JotTextArea
         content={props.file.content}
-        focused={focus() === "content"}
-        onFocus={() => setFocus("content")}
+        focused={props.active && focus() === "content"}
+        onFocus={() => focusControl("content")}
+        onContentChange={props.onContentChange}
         contentRef={(el) => (contentArea = el)}
       />
 
       <ActionBar
-        saveFocused={focus() === "save"}
-        deleteFocused={focus() === "delete"}
+        saveFocused={props.active && focus() === "save"}
+        deleteFocused={props.active && focus() === "delete"}
         onSave={() => {
-          setFocus("save")
+          focusControl("save")
           save()
         }}
-        onDelete={() => setFocus("delete")}
+        onDelete={() => focusControl("delete")}
       />
 
-      <ErrorLine message={error()} />
+      <ErrorLine message={props.error ?? error()} />
     </box>
   )
 }

@@ -5,16 +5,23 @@
 plain text in the terminal. Bun + TypeScript, ESM-only.
 
 The app is a scaffold: the main screen is a layout skeleton (header,
-divider, body, divider, footer). At startup it reads
-`~/.config/jotxt/config.json`; without a valid one the body shows the
-inline config setup form under the wordmark (a "No config detected"
+divider, body, divider, footer). The body splits into a content area
+on the left and a sidebar on the right, listing the home folder's jot
+files (name without `.txt`, most recently modified first). At
+startup it reads `~/.config/jotxt/config.json`; without a valid one
+the body shows the inline config setup form under the wordmark (a
+"No config detected"
 note, a `home_dir` input prefilled with `~/jotxt`, a "Create config
 file" button, and the config path hint), whose submit writes the
 config and creates the home folder. With a config loaded, the body
 shows a focused "New file" button instead; pressing it creates
 `untitled-<unixtimestamp>.txt` in the home folder and opens the editor
 (a filename bar with a Rename button, the text area, and Save/Delete
-actions). Shared vocabulary lives in `GLOSSARY.md`.
+actions). The sidebar is linked to the editor: Shift+Tab focuses the
+list, Up/Down highlight an entry, and Enter or a left click opens it,
+saving the previous jot first; Tab or Escape returns to the editor. The
+list is re-read after saves that changed a jot, so the most recently
+edited jot stays on top. Shared vocabulary lives in `GLOSSARY.md`.
 Rewrite this section as the app grows.
 
 Code layout: `index.tsx` is a thin entry. `src/ui/` renders the
