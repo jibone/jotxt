@@ -30,6 +30,9 @@ export interface ContentAreaProps {
   onContentChange: (content: string) => void
   /** The editor wrote its jot, so the sidebar list should be re-read. */
   onSaved: () => void
+  /** The editor's confirmed delete removed the open jot, so close it and
+   *  re-read the sidebar list. */
+  onDeleted: () => void
   /** The user reached into this column (click, key) while the sidebar
    *  had the keyboard. */
   onFocusContent: () => void
@@ -97,6 +100,7 @@ export const ContentArea: Component<ContentAreaProps> = (props) => {
             onRenamed={props.onRenamed}
             onContentChange={props.onContentChange}
             onSaved={props.onSaved}
+            onDeleted={props.onDeleted}
             onFocusContent={props.onFocusContent}
           />
         )}

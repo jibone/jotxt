@@ -12,6 +12,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   createJot,
+  deleteJot,
   finalizeFileName,
   listJots,
   readJot,
@@ -145,6 +146,21 @@ describe("listJots", () => {
       if (previous === undefined) delete process.env.HOME
       else process.env.HOME = previous
     }
+  })
+})
+
+describe("deleteJot", () => {
+  test("removes the file", () => {
+    const home = tempDir()
+    const path = join(home, "note.txt")
+    writeFileSync(path, "bye")
+    expect(deleteJot(path)).toBe(true)
+    expect(existsSync(path)).toBe(false)
+  })
+
+  test("returns false for a missing file", () => {
+    const home = tempDir()
+    expect(deleteJot(join(home, "missing.txt"))).toBe(false)
   })
 })
 

@@ -9,6 +9,8 @@ import type { Component } from "solid-js"
 import type { JotFile, RenamedJot } from "../logic/jot"
 import { finalizeFileName, renameJot, saveJot } from "../logic/jot"
 import { ActionBar } from "./action-bar"
+import type { ConfirmChoice } from "./confirm-dialog"
+import { ConfirmDialog } from "./confirm-dialog"
 import { FilenameBar } from "./filename-bar"
 import { JotTextArea } from "./jot-text-area"
 import { useTheme } from "./theme-provider"
@@ -33,6 +35,9 @@ export interface EditorProps {
   /** A click or key reached into the editor while the sidebar had the
    *  keyboard. */
   onFocusContent: () => void
+  /** The confirmed delete removed the open jot's file, so the owner
+   *  should close the editor and re-read the sidebar list. */
+  onDeleted: () => void
 }
 
 /** Controls that can own the keyboard, in Tab order. */
@@ -48,6 +53,7 @@ interface EditorKeyContext {
   setFocus: (target: FocusTarget) => void
   save: () => void
   rename: () => void
+  requestDelete: () => void
 }
 
 /** Whether the filename cursor sits at the end of the text, so the next
@@ -113,6 +119,10 @@ function routeEnterKey(key: KeyEvent, ctx: EditorKeyContext): boolean {
     ctx.rename()
     return true
   }
+  if (ctx.focus() === "delete") {
+    ctx.requestDelete()
+    return true
+  }
   return false
 }
 
@@ -128,6 +138,67 @@ function routeEditorKey(key: KeyEvent, ctx: EditorKeyContext): void {
     return
   }
   if (routeArrowKey(key, ctx) || routeEnterKey(key, ctx)) key.stopPropagation()
+}
+
+/** What the confirmation dialog's key router reads and triggers. */
+interface ConfirmKeyContext {
+  choice: () => ConfirmChoice
+  setChoice: (choice: ConfirmChoice) => void
+  confirm: () => void
+  cancel: () => void
+}
+
+/** Routes a key while the delete confirmation is open: left/right/Tab
+ *  toggle the choice, Enter activates it, Escape cancels. Every key is
+ *  consumed, so nothing types into the editor behind the dialog. */
+function routeConfirmKey(key: KeyEvent, ctx: ConfirmKeyContext): void {
+  key.stopPropagation()
+  if (key.name === "escape") {
+    ctx.cancel()
+    return
+  }
+  if (key.name === "return") {
+    if (ctx.choice() === "yes") ctx.confirm()
+    else ctx.cancel()
+    return
+  }
+  if (key.name === "left" || key.name === "right" || key.name === "tab") {
+    ctx.setChoice(ctx.choice() === "yes" ? "cancel" : "yes")
+  }
+}
+
+/** The delete confirmation's state and the three ways it closes. Only
+ *  `confirm` reports the delete; a cancel returns the keyboard to the
+ *  text area. Cancel starts focused, so Enter alone never destroys a
+ *  jot. */
+interface DeleteConfirmation extends ConfirmKeyContext {
+  confirming: () => boolean
+  request: () => void
+}
+
+function createDeleteConfirmation(
+  setFocus: (target: FocusTarget) => void,
+  onDeleted: () => void,
+): DeleteConfirmation {
+  const [confirming, setConfirming] = createSignal(false)
+  const [choice, setChoice] = createSignal<ConfirmChoice>("cancel")
+  return {
+    confirming,
+    choice,
+    setChoice,
+    request: () => {
+      setChoice("cancel")
+      setConfirming(true)
+    },
+    cancel: () => {
+      setConfirming(false)
+      setFocus("content")
+    },
+    confirm: () => {
+      setConfirming(false)
+      onDeleted()
+    },
+  }
 }
 
 /** The error line under the action bar; nothing when there is no error. */
@@ -219,8 +290,9 @@ function createEditorActions(input: EditorActionInput): {
  *  bar with Save on the left and Delete on the right. The text area is
  *  focused on open; Tab walks the controls, Shift+Tab leaves for the
  *  sidebar, the arrow keys bridge the filename bar and the text area,
- *  Enter commits a rename (or activates Save), and Save writes the text
- *  back to the jot's file. Delete is a layout placeholder for now. */
+ *  Enter commits a rename (or activates Save/Delete), and Save writes the
+ *  text back to the jot's file. Delete asks for confirmation in a
+ *  centered Yes/Cancel dialog before the file is removed. */
 export const Editor: Component<EditorProps> = (props) => {
   // Edits to the name stay local until Rename commits them (and the
   // `.txt` extension) to disk.
@@ -242,15 +314,21 @@ export const Editor: Component<EditorProps> = (props) => {
     onSaved: () => props.onSaved(),
   })
 
-  /** Moves the editor's own focus and tells the owner its column is
-   *  active again (a click can reach here while the sidebar has it). */
-  const focusControl = (target: FocusTarget): void => {
+  /** Moves the editor's own focus, tells the owner its column is active
+   *  again (a click can reach here while the sidebar has it), and runs
+   *  the control's action when it has one. */
+  const focusControl = (target: FocusTarget, action?: () => void): void => {
     setFocus(target)
     props.onFocusContent()
+    action?.()
   }
+
+  const handleDeleted = (): void => props.onDeleted()
+  const confirmDelete = createDeleteConfirmation(setFocus, handleDeleted)
 
   useKeyboard((key) => {
     if (!props.active) return
+    if (confirmDelete.confirming()) return routeConfirmKey(key, confirmDelete)
     routeEditorKey(key, {
       focus,
       contentArea: () => contentArea,
@@ -258,6 +336,7 @@ export const Editor: Component<EditorProps> = (props) => {
       setFocus,
       save,
       rename,
+      requestDelete: confirmDelete.request,
     })
   })
 
@@ -270,10 +349,7 @@ export const Editor: Component<EditorProps> = (props) => {
         onInput={(value) => setEditedName(value)}
         onSubmit={rename}
         onFocus={() => focusControl("name")}
-        onRename={() => {
-          focusControl("rename")
-          rename()
-        }}
+        onRename={() => focusControl("rename", rename)}
         inputRef={(el) => (nameInput = el)}
       />
 
@@ -286,16 +362,26 @@ export const Editor: Component<EditorProps> = (props) => {
       />
 
       <ActionBar
-        saveFocused={props.active && focus() === "save"}
-        deleteFocused={props.active && focus() === "delete"}
-        onSave={() => {
-          focusControl("save")
-          save()
-        }}
-        onDelete={() => focusControl("delete")}
+        saveFocused={
+          props.active && !confirmDelete.confirming() && focus() === "save"
+        }
+        deleteFocused={
+          props.active && !confirmDelete.confirming() && focus() === "delete"
+        }
+        onSave={() => focusControl("save", save)}
+        onDelete={() => focusControl("delete", confirmDelete.request)}
       />
 
       <ErrorLine message={props.error ?? error()} />
+
+      <Show when={confirmDelete.confirming()}>
+        <ConfirmDialog
+          message={`Delete "${props.file.name}"?`}
+          focused={confirmDelete.choice()}
+          onYes={confirmDelete.confirm}
+          onCancel={confirmDelete.cancel}
+        />
+      </Show>
     </box>
   )
 }

@@ -110,6 +110,40 @@ describe("Button", () => {
     }
   })
 
+  test("focused danger: danger fill, surface text", async () => {
+    const setup = await testRender(
+      () => <Button label="Burn" variant="danger" focused />,
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      await setup.waitForFrame((value) => value.includes("Burn"))
+      expect(spanFor(setup, "Burn")?.bg.slot).toBe(1)
+      expect(spanFor(setup, "Burn")?.fg.slot).toBe(8)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("hover on danger: muted fill, danger text", async () => {
+    const setup = await testRender(
+      () => <Button label="Careful" variant="danger" />,
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      const frame = await setup.waitForFrame((value) =>
+        value.includes("Careful"),
+      )
+      const { row, column } = labelAt(frame, "Careful")
+      await setup.mockMouse.moveTo(column, row)
+      await new Promise((resolve) => setTimeout(resolve, MOUSE_SETTLE_MS))
+      await setup.flush()
+      expect(spanFor(setup, "Careful")?.bg.slot).toBe(8)
+      expect(spanFor(setup, "Careful")?.fg.slot).toBe(1)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
   test("a left-button click fires onPress", async () => {
     let presses = 0
     const setup = await testRender(

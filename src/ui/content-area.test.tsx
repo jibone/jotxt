@@ -13,7 +13,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createSignal } from "solid-js"
 import type { JotxtConfig } from "../logic/config"
-import { createJot, readJot } from "../logic/jot"
+import { createJot, deleteJot, readJot } from "../logic/jot"
 import type { JotFile, RenamedJot } from "../logic/jot"
 import { ContentArea } from "./content-area"
 
@@ -82,6 +82,14 @@ function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
     })
   }
 
+  /** The editor's confirmed delete: remove the file and close it, like
+   *  the main screen's session does. */
+  const remove = (): void => {
+    const current = jot()
+    if (current !== null) deleteJot(current.path)
+    setJot(null)
+  }
+
   return (
     <ContentArea
       config={props.config}
@@ -93,6 +101,7 @@ function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
       onRenamed={adoptRenamed}
       onContentChange={() => undefined}
       onSaved={() => undefined}
+      onDeleted={remove}
       onFocusContent={() => undefined}
     />
   )
@@ -267,6 +276,28 @@ describe("ContentArea", () => {
       // No remount: typing extends the filename draft.
       await setup.mockInput.typeText("x")
       await setup.waitForFrame((value) => value.includes("takenx"))
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("confirming Delete removes the jot and closes the editor", async () => {
+    const setup = await testRender(
+      () => <Harness config={{ home_dir: "~/jotxt" }} />,
+      { width: WIDTH, height: HEIGHT },
+    )
+    try {
+      await openEditor(setup)
+      const current = onlyJot()
+      const del = labelAt(setup.captureCharFrame(), "Delete")
+      await setup.mockMouse.click(del.column, del.row)
+      const dialog = await setup.waitForFrame((value) =>
+        value.includes(`Delete "${current}"?`),
+      )
+      const yes = labelAt(dialog, "Yes")
+      await setup.mockMouse.click(yes.column, yes.row)
+      await setup.waitForFrame((value) => value.includes("New file"))
+      expect(readdirSync(jotDir())).toEqual([])
     } finally {
       setup.renderer.destroy()
     }

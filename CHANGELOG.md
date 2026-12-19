@@ -51,6 +51,15 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- Editor: the Delete button now works. It opens a centered
+  confirmation dialog over the content area (Yes/Cancel, with Cancel
+  focused first so Enter alone never deletes); left/right or Tab toggle
+  the choice, Enter activates it, and Escape cancels. Confirming removes
+  the open jot's file, closes the editor, clears the sidebar highlight,
+  and re-reads the list; a failed delete shows an error line.
+  `deleteJot` in `src/logic/jot.ts` does the removal, renderer-free and
+  unit-tested. The destructive Yes button highlights in the `danger`
+  token: `Button` gained an optional `variant` (`"default" | "danger"`).
 - Sidebar focus cue: while the jot list has the keyboard, the sidebar's
   left rule turns `primary` and the selected row is filled with it;
   without focus the row stays marked as `primary` text, so it is clear
@@ -76,8 +85,7 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
   commits the edited name to disk (edges trimmed, `.txt` added when
   missing, never overwriting another file) after saving the text area,
   then reloads the renamed file so the editor rebinds to it; Save
-  writes the text back atomically, and Delete is a layout placeholder
-  for now.
+  writes the text back atomically.
   Tab/Shift+Tab walk the controls, the arrow keys bridge the filename
   bar and the text area (down commits a pending name first), and Enter
   activates the focused button; a successful rename hands the keyboard
