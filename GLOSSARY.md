@@ -70,8 +70,19 @@ Keep entries current as the app grows.
 - **Save button** — the action bar's left button: writes the text
   area's contents back to the jot's file, atomically. A failed write
   shows an error line.
-- **Delete button** — the action bar's right button. A placeholder for
-  now: it takes focus but deletes nothing yet.
+- **Delete button** — the action bar's right button: opens the
+  **confirm dialog** instead of deleting immediately. Confirming
+  removes the open jot's file, closes the editor (the content area
+  returns to the New file button), clears the sidebar highlight, and
+  re-reads the list; a failed delete keeps the editor open with an
+  error line.
+- **Confirm dialog** — the centered Yes/Cancel box the Delete button
+  opens, drawn over the content area so clicks can't reach the editor
+  behind it. Cancel starts focused, so Enter alone never destroys a
+  jot; left/right or Tab toggle the choice, Enter activates it, and
+  Escape cancels. The destructive Yes button highlights in the
+  `danger` token instead of `primary`. It is presentational (the
+  editor routes the keys), like the buttons it holds.
 - **Wordmark** — the ASCII-font app name centered in the body, drawn
   row by row (each row a clipped copy of the whole wordmark) so its
   strokes can fade from top to bottom.
@@ -113,8 +124,8 @@ Keep entries current as the app grows.
 - **Jot file** — a plain-text file in the home folder. A new one is
   named `untitled-<unixtimestamp>.txt` (Unix seconds); when that name
   already exists the timestamp is bumped to the next free one, so no
-  jot is ever overwritten. `src/logic/jot.ts` creates, saves, and lists
-  them.
+  jot is ever overwritten. `src/logic/jot.ts` creates, saves, deletes,
+  and lists them.
 - **Selected jot / open jot** — the selected jot is the sidebar entry
   highlighted with the `primary` background; the open jot is the one the
   editor shows. They can differ while browsing: the arrow keys move the
@@ -135,19 +146,20 @@ Keep entries current as the app grows.
   list focused, Up/Down move the selection and Enter opens it. The list
   scrolls when it outgrows the panel,
   and a missing or unreadable folder lists nothing. It is read at mount,
-  whenever the config changes, and after a jot is created, renamed, or
-  saved with changed content, so the most recently edited jot sits on
-  top; merely opening a jot leaves the order alone, and file changes
-  made outside the app are not watched yet.
+  whenever the config changes, and after a jot is created, renamed,
+  deleted, or saved with changed content, so the most recently edited
+  jot sits on top; merely opening a jot leaves the order alone, and file
+  changes made outside the app are not watched yet.
 
 ## Widgets
 
 - **Button** — a filled chip, no border, one cell of padding left
   and right (`src/ui/button.tsx`). It paints three looks: **idle**
-  (`surface` fill, plain text), **hover** (`muted` fill, `primary`
-  text — mouse over/out), and **focused** (`primary` fill,
-  `surface` text). Focused beats hover. Left-button clicks press it
-  and swap the terminal pointer style on hover; Enter activation
+  (`surface` fill, plain text), **hover** (`muted` fill, accent
+  text — mouse over/out), and **focused** (accent fill,
+  `surface` text). The accent is `primary`, or `danger` for the
+  destructive `variant`. Focused beats hover. Left-button clicks press
+  it and swap the terminal pointer style on hover; Enter activation
   belongs to the owning screen, which routes the key to the focused
   button.
 

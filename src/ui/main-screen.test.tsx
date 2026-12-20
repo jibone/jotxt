@@ -591,4 +591,49 @@ describe("App", () => {
       setup.renderer.destroy()
     }
   })
+
+  test("deleting the open jot removes it and refreshes the sidebar", async () => {
+    writeConfig()
+    writeJot("keep.txt", "", 1_000)
+    const gone = writeJot("gone.txt", "", 2_000)
+    const setup = await testRender(() => <App />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
+    try {
+      await setup.waitForFrame(
+        (value) =>
+          sidebarRow(value, "keep") > -1 && sidebarRow(value, "gone") > -1,
+      )
+      await clickRow(setup, "gone")
+      await setup.waitForFrame(
+        (value) => value.includes("gone.txt") && value.includes("Rename"),
+      )
+      // Open the confirmation from the action bar's Delete button.
+      const rows = setup.captureCharFrame().split("\n")
+      const deleteRow = rows.findIndex((value) => value.includes("Delete"))
+      await setup.mockMouse.click(
+        (rows[deleteRow] ?? "").indexOf("Delete"),
+        deleteRow,
+      )
+      const dialog = await setup.waitForFrame((value) =>
+        value.includes('Delete "gone.txt"?'),
+      )
+      // Confirm in the dialog.
+      const dialogRows = dialog.split("\n")
+      const yesRow = dialogRows.findIndex((value) => value.includes("Yes"))
+      await setup.mockMouse.click(
+        (dialogRows[yesRow] ?? "").indexOf("Yes"),
+        yesRow,
+      )
+      await setup.waitForFrame(
+        (value) =>
+          sidebarRow(value, "gone") === -1 && value.includes("New file"),
+      )
+      expect(existsSync(gone)).toBe(false)
+      expect(sidebarRow(setup.captureCharFrame(), "keep")).toBeGreaterThan(-1)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
 })

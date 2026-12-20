@@ -3,8 +3,8 @@
  * `createJot` makes a fresh, empty `untitled-<unixtimestamp>.txt` (never
  * overwriting an existing file); `renameJot` commits a sanitized,
  * `.txt`-suffixed name; `saveJot` writes an open jot's text back
- * atomically; `listJots` reads the folder back for the sidebar. Paths
- * and file I/O only, no renderer.
+ * atomically; `deleteJot` removes one; `listJots` reads the folder back
+ * for the sidebar. Paths and file I/O only, no renderer.
  */
 import {
   existsSync,
@@ -183,6 +183,17 @@ export function saveJot(path: string, content: string): boolean {
     } catch {
       // Best-effort cleanup; the save already failed.
     }
+    return false
+  }
+}
+
+/** Deletes the jot at `path`. Returns false when the file cannot be
+ *  removed (it is already gone, or the folder refuses the write). */
+export function deleteJot(path: string): boolean {
+  try {
+    rmSync(path)
+    return true
+  } catch {
     return false
   }
 }

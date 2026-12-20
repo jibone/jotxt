@@ -9,4 +9,5 @@ testable with `bun test` alone, without a terminal renderer.
 
 Logic here today: `theme.ts`, the theme token resolver, `config.ts`,
 which reads and writes `~/.config/jotxt/config.json`, and `jot.ts`,
-which creates, renames, saves, and lists jot files in the home folder.
+which creates, renames, saves, deletes, and lists jot files in the home
+folder.

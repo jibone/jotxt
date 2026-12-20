@@ -3,7 +3,7 @@ import { useKeyboard } from "@opentui/solid"
 import { createEffect, createSignal } from "solid-js"
 import type { Accessor, Component } from "solid-js"
 import type { JotxtConfig } from "../logic/config"
-import { createJot, listJots, readJot, saveJot } from "../logic/jot"
+import { createJot, deleteJot, listJots, readJot, saveJot } from "../logic/jot"
 import type { JotFile, JotSummary, RenamedJot } from "../logic/jot"
 import { ContentArea } from "./content-area"
 import { Divider } from "./divider"
@@ -18,7 +18,8 @@ type Pane = "sidebar" | "content"
 interface JotListState {
   jots: Accessor<JotSummary[]>
   selectedPath: Accessor<string | null>
-  select: (path: string) => void
+  /** Highlights a jot; null clears the highlight (e.g. after a delete). */
+  select: (path: string | null) => void
   refresh: () => void
   moveSelection: (delta: 1 | -1) => void
 }
@@ -73,6 +74,8 @@ interface JotSession {
   openAt: (path: string) => boolean
   createAndOpen: () => boolean
   adoptRenamed: (renamed: RenamedJot, savedContent: string) => void
+  /** Removes the open jot's file, closes it, and re-reads the list. */
+  deleteOpen: () => void
   onContentChange: (content: string) => void
 }
 
@@ -113,20 +116,21 @@ function createJotSession(
     list.select(file.path)
   }
 
+  /** Records a workspace error and reports failure, for the file
+   *  operations that return a boolean. */
+  const fail = (message: string): false => {
+    setError(message)
+    return false
+  }
+
   /** A failed save keeps the editor on the old jot so nothing is lost.
    *  Re-opening the jot that is already open is a no-op, keeping its
    *  cursor and draft. */
   const openAt = (path: string): boolean => {
     if (openJot()?.path === path) return true
-    if (!flush()) {
-      setError("Could not save file")
-      return false
-    }
+    if (!flush()) return fail("Could not save file")
     const file = readJot(path)
-    if (file === null) {
-      setError("Could not open file")
-      return false
-    }
+    if (file === null) return fail("Could not open file")
     setError(null)
     show(file)
     return true
@@ -136,15 +140,9 @@ function createJotSession(
   const createAndOpen = (): boolean => {
     const value = config()
     if (value === null) return false
-    if (!flush()) {
-      setError("Could not save file")
-      return false
-    }
+    if (!flush()) return fail("Could not save file")
     const created = createJot(value.home_dir)
-    if (created === null) {
-      setError("Could not create file")
-      return false
-    }
+    if (created === null) return fail("Could not create file")
     setError(null)
     list.refresh()
     show(created)
@@ -155,11 +153,27 @@ function createJotSession(
    *  highlight to its new path, and refreshes the list. */
   const adoptRenamed = (renamed: RenamedJot, savedContentArg: string): void => {
     const content = readJot(renamed.path)?.content ?? savedContentArg
-    latestContent = content
-    savedContent = content
     setError(null)
-    setOpenJot({ path: renamed.path, name: renamed.name, content })
-    list.select(renamed.path)
+    show({ path: renamed.path, name: renamed.name, content })
+    list.refresh()
+  }
+
+  /** Deletes the open jot after the editor's confirmation: the file is
+   *  removed, the editor closes, the highlight clears, and the sidebar
+   *  re-reads the folder. A failed delete keeps the editor open with
+   *  the error line. */
+  const deleteOpen = (): void => {
+    const current = openJot()
+    if (current === null) return
+    if (!deleteJot(current.path)) {
+      setError("Could not delete file")
+      return
+    }
+    latestContent = null
+    savedContent = null
+    setError(null)
+    setOpenJot(null)
+    list.select(null)
     list.refresh()
   }
 
@@ -169,6 +183,7 @@ function createJotSession(
     openAt,
     createAndOpen,
     adoptRenamed,
+    deleteOpen,
     onContentChange: (content) => {
       latestContent = content
       // A fresh edit supersedes the last failed save/open.
@@ -274,6 +289,7 @@ export const MainScreen: Component<MainScreenProps> = (props) => {
           onRenamed={session.adoptRenamed}
           onContentChange={session.onContentChange}
           onSaved={() => list.refresh()}
+          onDeleted={session.deleteOpen}
           onFocusContent={() => setActivePane("content")}
         />
 

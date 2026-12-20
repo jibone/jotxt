@@ -48,15 +48,29 @@ function labelAt(
   return { row, column: (rows[row] ?? "").indexOf(needle) }
 }
 
-/** The Rename button's painted background slot: `primary` (4) when
- *  focused, `surface` (8) when idle. */
-function renameButtonBg(setup: TestRendererSetup): number | undefined {
+/** The painted background slot of a label: `primary` (4) when its
+ *  button is focused, `surface` (8) when idle. */
+function labelBg(setup: TestRendererSetup, label: string): number | undefined {
   for (const line of setup.captureSpans().lines) {
     for (const span of line.spans) {
-      if (span.text === "Rename") return span.bg.slot
+      if (span.text === label) return span.bg.slot
     }
   }
   return undefined
+}
+
+/** The Rename button's painted background slot. */
+function renameButtonBg(setup: TestRendererSetup): number | undefined {
+  return labelBg(setup, "Rename")
+}
+
+/** Left-clicks a label's cell in the current frame. */
+async function clickLabel(
+  setup: TestRendererSetup,
+  label: string,
+): Promise<void> {
+  const at = labelAt(setup.captureCharFrame(), label)
+  await setup.mockMouse.click(at.column, at.row)
 }
 
 /** Focuses the filename input from the text area: Tab walks the controls
@@ -81,7 +95,7 @@ async function editName(
 
 /** The editor with a no-op rename sink; rename flows are covered where
  *  the owning state lives (content-area tests). */
-function renderEditor(file: JotFile) {
+function renderEditor(file: JotFile, onDeleted: () => void = () => undefined) {
   return testRender(
     () => (
       <Editor
@@ -91,6 +105,7 @@ function renderEditor(file: JotFile) {
         onRenamed={() => undefined}
         onContentChange={() => undefined}
         onSaved={() => undefined}
+        onDeleted={onDeleted}
         onFocusContent={() => undefined}
       />
     ),
@@ -271,6 +286,7 @@ describe("Editor", () => {
           onRenamed={() => undefined}
           onContentChange={(content) => (latest = content)}
           onSaved={() => undefined}
+          onDeleted={() => undefined}
           onFocusContent={() => undefined}
         />
       ),
@@ -298,6 +314,7 @@ describe("Editor", () => {
           onRenamed={() => undefined}
           onContentChange={() => undefined}
           onSaved={() => (saves += 1)}
+          onDeleted={() => undefined}
           onFocusContent={() => undefined}
         />
       ),
@@ -329,6 +346,7 @@ describe("Editor", () => {
           onRenamed={() => undefined}
           onContentChange={() => undefined}
           onSaved={() => (saves += 1)}
+          onDeleted={() => undefined}
           onFocusContent={() => undefined}
         />
       ),
@@ -341,6 +359,102 @@ describe("Editor", () => {
       setup.mockInput.pressEnter()
       await setup.flush()
       expect(saves).toBe(0)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("Delete opens the confirmation with Cancel focused", async () => {
+    const file = jot()
+    const setup = await renderEditor(file)
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Delete")
+      await setup.waitForFrame((value) => value.includes('Delete "note.txt"?'))
+      await setup.flush()
+      expect(labelBg(setup, "Yes")).toBe(8)
+      expect(labelBg(setup, "Cancel")).toBe(4)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("Enter on the default Cancel keeps the file", async () => {
+    const file = jot()
+    let deletes = 0
+    const setup = await renderEditor(file, () => (deletes += 1))
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      // Text area → Save → Delete, then Enter opens the dialog; Enter
+      // again activates the focused Cancel.
+      setup.mockInput.pressTab()
+      setup.mockInput.pressTab()
+      setup.mockInput.pressEnter()
+      await setup.waitForFrame((value) => value.includes("Cancel"))
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect(existsSync(file.path)).toBe(true)
+      expect(deletes).toBe(0)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("Escape cancels the confirmation and keeps the file", async () => {
+    const file = jot()
+    let deletes = 0
+    const setup = await renderEditor(file, () => (deletes += 1))
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Delete")
+      await setup.waitForFrame((value) => value.includes("Cancel"))
+      setup.mockInput.pressEscape()
+      // A lone Escape waits for the input parser's disambiguation
+      // deadline (a real timer), so give it a moment before flushing.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await setup.flush()
+      expect(setup.captureCharFrame().includes("Cancel")).toBe(false)
+      expect(existsSync(file.path)).toBe(true)
+      expect(deletes).toBe(0)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("right focuses Yes and Enter confirms", async () => {
+    const file = jot()
+    let deletes = 0
+    const setup = await renderEditor(file, () => {
+      rmSync(file.path)
+      deletes += 1
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Delete")
+      await setup.waitForFrame((value) => value.includes("Yes"))
+      setup.mockInput.pressArrow("right")
+      await setup.flush()
+      expect(labelBg(setup, "Yes")).toBe(1)
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect(existsSync(file.path)).toBe(false)
+      expect(deletes).toBe(1)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("a click on Cancel closes the confirmation", async () => {
+    const file = jot()
+    const setup = await renderEditor(file)
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Delete")
+      await setup.waitForFrame((value) => value.includes("Cancel"))
+      await clickLabel(setup, "Cancel")
+      await setup.flush()
+      expect(setup.captureCharFrame().includes("Cancel")).toBe(false)
+      expect(existsSync(file.path)).toBe(true)
     } finally {
       setup.renderer.destroy()
     }

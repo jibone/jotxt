@@ -10,7 +10,8 @@ Solid bindings.
 > button) or a "New file" button that creates an untitled jot and opens
 > it in an editor (filename bar, text area, Save/Delete), beside a
 > sidebar listing the home folder's jots (Shift+Tab focuses it, Up/Down
-> highlight, Enter or a click opens). Delete is still a placeholder.
+> highlight, Enter or a click opens). Deleting a jot asks for
+> confirmation first.
 
 ## Commands
 

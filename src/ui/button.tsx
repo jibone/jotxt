@@ -5,9 +5,15 @@ import { createSignal } from "solid-js"
 import type { Component } from "solid-js"
 import { useTheme } from "./theme-provider"
 
+/** The button's color role: plain, or destructive (`danger` accent
+ *  instead of `primary`). */
+type ButtonVariant = "default" | "danger"
+
 export interface ButtonProps {
   /** The label shown inside the button. */
   label: string
+  /** The color role; `default` when omitted. */
+  variant?: ButtonVariant
   /** Whether the button has keyboard focus — the focused look. The
    *  owning screen decides what "focused" means and routes Enter. */
   focused?: boolean
@@ -19,21 +25,25 @@ export interface ButtonProps {
 /** A pressable button: a filled chip, no border, one cell of padding
  *  on every side — the old bordered button's footprint with the
  *  border glyphs dropped. It paints three looks — idle (surface
- *  fill, plain text), hover (muted fill, primary text), focused
- *  (secondary fill, surface text) — and focused beats hover:
- *  passing over the focused button never dims it. Hover is
- *  internal (mouse over/out), so callers only manage `focused`.
- *  Enter activation belongs to the owning screen, which routes the
- *  key. The label is not selectable — clicks hit the button, they
- *  don't drag a text selection. */
+ *  fill, plain text), hover (muted fill, accent text), focused
+ *  (accent fill, surface text) — and focused beats hover: passing
+ *  over the focused button never dims it. The accent is `primary`,
+ *  or `danger` for the destructive variant. Hover is internal (mouse
+ *  over/out), so callers only manage `focused`. Enter activation
+ *  belongs to the owning screen, which routes the key. The label is
+ *  not selectable — clicks hit the button, they don't drag a text
+ *  selection. */
 export const Button: Component<ButtonProps> = (props) => {
   const t = useTheme()
   const renderer = useRenderer()
   const [hovered, setHovered] = createSignal(false)
 
+  const accent = (): ColorInput =>
+    props.variant === "danger" ? t().danger : t().primary
+
   const look = (): { bg: ColorInput; fg: ColorInput } => {
-    if (props.focused) return { bg: t().primary, fg: t().surface }
-    if (hovered()) return { bg: t().muted, fg: t().primary }
+    if (props.focused) return { bg: accent(), fg: t().surface }
+    if (hovered()) return { bg: t().muted, fg: accent() }
     return { bg: t().surface, fg: t().fg }
   }
 

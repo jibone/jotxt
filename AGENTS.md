@@ -17,11 +17,12 @@ config and creates the home folder. With a config loaded, the body
 shows a focused "New file" button instead; pressing it creates
 `untitled-<unixtimestamp>.txt` in the home folder and opens the editor
 (a filename bar with a Rename button, the text area, and Save/Delete
-actions). The sidebar is linked to the editor: Shift+Tab focuses the
+actions; Delete asks for confirmation before removing the jot). The
+sidebar is linked to the editor: Shift+Tab focuses the
 list, Up/Down highlight an entry, and Enter or a left click opens it,
 saving the previous jot first; Tab or Escape returns to the editor. The
-list is re-read after saves that changed a jot, so the most recently
-edited jot stays on top. Shared vocabulary lives in `GLOSSARY.md`.
+list is re-read after saves that changed a jot and after a delete, so it
+stays current. Shared vocabulary lives in `GLOSSARY.md`.
 Rewrite this section as the app grows.
 
 Code layout: `index.tsx` is a thin entry. `src/ui/` renders the
