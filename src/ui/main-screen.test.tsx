@@ -14,6 +14,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { testRender } from "@opentui/solid"
 import { App } from "./app"
+import { FOOTER_SHORTCUTS } from "./footer"
 
 const WIDTH = 80
 const HEIGHT = 24
@@ -118,16 +119,14 @@ describe("App", () => {
     try {
       const frame = await setup.waitForFrame(
         (value) =>
-          value.includes("Header left") &&
-          value.includes("Header right") &&
+          value.includes("jotxt") &&
           value.includes("No config detected") &&
           value.includes("Create config file") &&
-          value.includes("Footer left") &&
-          value.includes("Footer right"),
+          value.includes(FOOTER_SHORTCUTS),
       )
       const rows = frame.split("\n")
-      expect(rows[0]?.startsWith(" Header left")).toBe(true)
-      expect(rows[0]?.endsWith("Header right ")).toBe(true)
+      expect(rows[0]?.startsWith(" jotxt")).toBe(true)
+      expect(rows[0]?.endsWith(". ")).toBe(true)
       expect(rows[1]).toBe("─".repeat(WIDTH))
       const noteRowIndex = rows.findIndex((row) =>
         row.includes("No config detected"),
@@ -167,8 +166,8 @@ describe("App", () => {
       expect(hintRowIndex).toBe(buttonRowIndex + 2)
       expect(hintRowIndex).toBeLessThan(HEIGHT - 2)
       expect(rows[HEIGHT - 2]).toBe("─".repeat(WIDTH))
-      expect(rows[HEIGHT - 1]?.startsWith(" Footer left")).toBe(true)
-      expect(rows[HEIGHT - 1]?.endsWith("Footer right ")).toBe(true)
+      expect(rows[HEIGHT - 1]?.startsWith(" .")).toBe(true)
+      expect(rows[HEIGHT - 1]?.endsWith(`${FOOTER_SHORTCUTS} `)).toBe(true)
     } finally {
       setup.renderer.destroy()
     }

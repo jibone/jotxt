@@ -54,14 +54,14 @@ function spanFg(setup: TestRendererSetup, needle: string): RGBA | undefined {
 
 describe("ThemeProvider", () => {
   test("without a provider, tokens stay palette slots", async () => {
-    const setup = await testRender(() => <Header />, {
+    const setup = await testRender(() => <Header right="Header right" />, {
       width: WIDTH,
       height: 4,
     })
     try {
-      await setup.waitForFrame((value) => value.includes("Header left"))
-      expect(spanFg(setup, "Header left")?.intent).toBe("indexed")
-      expect(spanFg(setup, "Header left")?.slot).toBe(4)
+      await setup.waitForFrame((value) => value.includes("jotxt"))
+      expect(spanFg(setup, "jotxt")?.intent).toBe("indexed")
+      expect(spanFg(setup, "jotxt")?.slot).toBe(4)
       expect(spanFg(setup, "Header right")?.slot).toBe(8)
     } finally {
       setup.renderer.destroy()
@@ -72,26 +72,26 @@ describe("ThemeProvider", () => {
     const setup = await testRender(
       () => (
         <ThemeProvider>
-          <Header />
+          <Header right="Header right" />
         </ThemeProvider>
       ),
       { width: WIDTH, height: 4 },
     )
     try {
-      await setup.waitForFrame((value) => value.includes("Header left"))
+      await setup.waitForFrame((value) => value.includes("jotxt"))
       // Test renderers reject palette queries; slot defaults hold.
-      expect(spanFg(setup, "Header left")?.slot).toBe(4)
+      expect(spanFg(setup, "jotxt")?.slot).toBe(4)
 
       // A palette reply re-resolves tokens: bright blue outranks base.
       setup.renderer.emit(CliRenderEvents.PALETTE, DARK_COLORS)
       await setup.flush({ maxPasses: 20 })
-      expect(spanFg(setup, "Header left")?.slot).toBe(12)
+      expect(spanFg(setup, "jotxt")?.slot).toBe(12)
 
       // A theme-mode switch drops the (now stale) palette and adapts
       // by mode: light picks the base blue again.
       setup.renderer.emit(CliRenderEvents.THEME_MODE, "light")
       await setup.flush({ maxPasses: 20 })
-      expect(spanFg(setup, "Header left")?.slot).toBe(4)
+      expect(spanFg(setup, "jotxt")?.slot).toBe(4)
     } finally {
       setup.renderer.destroy()
     }
@@ -101,13 +101,13 @@ describe("ThemeProvider", () => {
     const setup = await testRender(
       () => (
         <ThemeProvider>
-          <Header />
+          <Header right="Header right" />
         </ThemeProvider>
       ),
       { width: WIDTH, height: 4 },
     )
     try {
-      await setup.waitForFrame((value) => value.includes("Header left"))
+      await setup.waitForFrame((value) => value.includes("jotxt"))
       // Spy late: the initial (fallback) apply already ran with no colors.
       const calls: Array<[ColorInput | undefined, ColorInput | undefined]> = []
       const original = setup.renderer.setSelectionColors.bind(setup.renderer)

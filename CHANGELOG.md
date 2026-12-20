@@ -119,6 +119,14 @@ project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- Header: the left section now shows the app name in `primary` and the
+  app version (`v0.0.0`) in `muted`. The version comes from
+  `package.json` through `src/logic/version.ts`, so a release bump
+  updates the header on its own; the package version drops to `0.0.0`
+  until the first release is cut.
+- Footer: the right section now lists keyboard hints — `ctrl+c` to
+  exit and `shift+tab` to reach the sidebar. The hints are static for
+  now; pane-specific hints can come later.
 - The filename bar is no longer an inline filename editor: it is the
   search/create field, and renaming happens in the explicit rename form.
 - Sidebar: merely opening a jot no longer reorders the list. The

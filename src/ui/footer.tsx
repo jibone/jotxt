@@ -2,8 +2,10 @@ import type { Component } from "solid-js"
 import { useTheme } from "./theme-provider"
 
 /** Placeholder texts — swap these (or pass props) when real content lands. */
-const FOOTER_LEFT_PLACEHOLDER = "Footer left"
-const FOOTER_RIGHT_PLACEHOLDER = "Footer right"
+const FOOTER_LEFT_PLACEHOLDER = "."
+/** Keyboard hints for the right section. Static for now; the hints can
+ *  become pane-specific (editor, sidebar, dialog) later. */
+export const FOOTER_SHORTCUTS = "ctrl+c for exit · shift+tab for sidebar"
 
 export interface FooterProps {
   /** Left section: left-aligned text. Defaults to the placeholder. */
@@ -35,7 +37,7 @@ export const Footer: Component<FooterProps> = (props) => {
         textAlign="right"
         fg={t().muted}
       >
-        {props.right ?? FOOTER_RIGHT_PLACEHOLDER}
+        {props.right ?? FOOTER_SHORTCUTS}
       </text>
     </box>
   )

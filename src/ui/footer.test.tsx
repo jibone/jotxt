@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import { Footer } from "./footer"
+import { FOOTER_SHORTCUTS, Footer } from "./footer"
 
 const WIDTH = 80
 
@@ -11,13 +11,12 @@ describe("Footer", () => {
       height: 4,
     })
     try {
-      const frame = await setup.waitForFrame(
-        (value) =>
-          value.includes("Footer left") && value.includes("Footer right"),
+      const frame = await setup.waitForFrame((value) =>
+        value.includes(FOOTER_SHORTCUTS),
       )
       const row = frame.split("\n")[0]
-      expect(row?.startsWith(" Footer left")).toBe(true)
-      expect(row?.endsWith("Footer right ")).toBe(true)
+      expect(row?.startsWith(" .")).toBe(true)
+      expect(row?.endsWith(`${FOOTER_SHORTCUTS} `)).toBe(true)
     } finally {
       setup.renderer.destroy()
     }

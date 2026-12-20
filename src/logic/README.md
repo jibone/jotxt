@@ -8,6 +8,7 @@ must not import `src/ui/`, `@opentui/*`, or `solid-js` (see the
 testable with `bun test` alone, without a terminal renderer.
 
 Logic here today: `theme.ts`, the theme token resolver, `config.ts`,
-which reads and writes `~/.config/jotxt/config.json`, and `jot.ts`,
+which reads and writes `~/.config/jotxt/config.json`, `jot.ts`,
 which creates, renames, saves, deletes, and lists jot files in the home
-folder.
+folder, and `version.ts`, which reads the app version from
+`package.json`.
