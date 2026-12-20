@@ -2,7 +2,7 @@ import { useKeyboard } from "@opentui/solid"
 import { Show } from "solid-js"
 import type { Component } from "solid-js"
 import type { JotxtConfig } from "../logic/config"
-import type { JotFile, RenamedJot } from "../logic/jot"
+import type { JotFile, JotSummary, RenamedJot } from "../logic/jot"
 import { Button } from "./button"
 import { ConfigSetup } from "./config-setup"
 import { Editor } from "./editor"
@@ -21,8 +21,17 @@ export interface ContentAreaProps {
   jot: JotFile | null
   /** Workspace error to show under the content (save/open/create). */
   error: string | null
+  /** The home folder's jots, newest first: the editor's search bar
+   *  filters them. */
+  jots: JotSummary[]
   /** Creates and opens a new jot; false when it could not be made. */
   onCreateJot: () => boolean
+  /** Opens the jot at `path` from the editor's search bar; true when the
+   *  editor now shows it. */
+  onOpenJot: (path: string) => boolean
+  /** Creates and opens a jot named after the search query; true when it
+   *  was made. */
+  onCreateNamedJot: (name: string) => boolean
   /** Adopts a committed rename: the new identity plus the content that
    *  was saved just before renaming. */
   onRenamed: (renamed: RenamedJot, savedContent: string) => void
@@ -97,7 +106,10 @@ export const ContentArea: Component<ContentAreaProps> = (props) => {
             file={file}
             active={props.active}
             error={props.error}
+            jots={props.jots}
             onRenamed={props.onRenamed}
+            onOpenJot={props.onOpenJot}
+            onCreateNamedJot={props.onCreateNamedJot}
             onContentChange={props.onContentChange}
             onSaved={props.onSaved}
             onDeleted={props.onDeleted}

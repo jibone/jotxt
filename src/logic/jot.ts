@@ -1,10 +1,12 @@
 /** Jot files: plain text notes kept in the configured home folder.
  *
  * `createJot` makes a fresh, empty `untitled-<unixtimestamp>.txt` (never
- * overwriting an existing file); `renameJot` commits a sanitized,
- * `.txt`-suffixed name; `saveJot` writes an open jot's text back
- * atomically; `deleteJot` removes one; `listJots` reads the folder back
- * for the sidebar. Paths and file I/O only, no renderer.
+ * overwriting an existing file); `createNamedJot` makes one under a
+ * chosen name; `renameJot` commits a sanitized, `.txt`-suffixed name;
+ * `saveJot` writes an open jot's text back atomically; `deleteJot`
+ * removes one; `listJots` reads the folder back for the sidebar, and
+ * `filterJots`/`findExactJot` search that list for the filename bar.
+ * Paths and file I/O only, no renderer.
  */
 import {
   existsSync,
@@ -137,6 +139,83 @@ export function listJots(homeDir: string): JotSummary[] {
   }
   return jots.sort(
     (a, b) => b.modifiedAt - a.modifiedAt || a.title.localeCompare(b.title),
+  )
+}
+
+/** Creates an empty jot named `name` (finalized: sanitized, trimmed,
+ *  `.txt`-suffixed) in `homeDir` (expanding `~`) and returns it loaded.
+ *  Refuses an unusable name and never overwrites an existing file:
+ *  callers open the existing jot instead. Returns null when the name is
+ *  unusable, taken, or the file cannot be created. */
+export function createNamedJot(homeDir: string, name: string): JotFile | null {
+  const dir = expandHome(homeDir)
+  const finalName = finalizeFileName(name)
+  if (finalName.length === 0 || finalName.includes("/")) return null
+  const path = join(dir, finalName)
+  if (existsSync(path)) return null
+  try {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path, "")
+    return readJot(path)
+  } catch {
+    return null
+  }
+}
+
+/** The query as search needles: the raw text plus its filename-
+ *  sanitized form (with and without `.txt`), so "my note" still finds
+ *  `my-note.txt`. Empty when the query has nothing to match on. */
+function searchNeedles(query: string): string[] {
+  const raw = query.trim().toLocaleLowerCase()
+  if (raw.length === 0) return []
+  const clean = trimDashes(sanitizeFileName(query)).toLocaleLowerCase()
+  const withoutExt = clean.replace(/\.txt$/u, "")
+  return [...new Set([raw, clean, withoutExt])].filter(
+    (needle) => needle.length > 0,
+  )
+}
+
+/** How well a title matches the needles: 0 exact, 1 prefix, 2 substring,
+ *  null no match; the best rank any needle reaches counts. */
+function matchRank(title: string, needles: readonly string[]): number | null {
+  const lower = title.toLocaleLowerCase()
+  let best: number | null = null
+  for (const needle of needles) {
+    let rank: number | null = null
+    if (lower === needle) rank = 0
+    else if (lower.startsWith(needle)) rank = 1
+    else if (lower.includes(needle)) rank = 2
+    if (rank !== null && (best === null || rank < best)) best = rank
+  }
+  return best
+}
+
+/** The jots matching `query`, best match first: an exact title beats a
+ *  prefix, which beats a substring; equal ranks keep the list's order
+ *  (most recently modified first). An empty query returns every jot, so
+ *  focusing the search field doubles as a quick switcher. */
+export function filterJots(jots: JotSummary[], query: string): JotSummary[] {
+  const needles = searchNeedles(query)
+  if (needles.length === 0) return jots
+  const ranked: { jot: JotSummary; index: number; rank: number }[] = []
+  jots.forEach((jot, index) => {
+    const rank = matchRank(jot.title, needles)
+    if (rank !== null) ranked.push({ jot, index, rank })
+  })
+  ranked.sort((a, b) => a.rank - b.rank || a.index - b.index)
+  return ranked.map((entry) => entry.jot)
+}
+
+/** The jot whose file name `query` finalizes to, or null. The comparison
+ *  is case-insensitive, matching the file systems jotxt runs on. */
+export function findExactJot(
+  jots: JotSummary[],
+  query: string,
+): JotSummary | null {
+  const name = finalizeFileName(query).toLocaleLowerCase()
+  if (name.length === 0) return null
+  return (
+    jots.find((jot) => `${jot.title}.txt`.toLocaleLowerCase() === name) ?? null
   )
 }
 

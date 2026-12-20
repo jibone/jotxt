@@ -91,8 +91,18 @@ async function clickRow(
   await setup.mockMouse.click(column, row)
 }
 
+/** Left-clicks a label's cell in the current frame. */
+async function clickLabel(
+  setup: TestRendererSetup,
+  label: string,
+): Promise<void> {
+  const rows = setup.captureCharFrame().split("\n")
+  const row = rows.findIndex((value) => value.includes(label))
+  await setup.mockMouse.click((rows[row] ?? "").indexOf(label), row)
+}
+
 /** Row index of a sidebar entry in the frame, or -1. Only the frame's
- *  right half counts, so the editor's filename bar is ignored. */
+ *  right half counts, so the editor's bar is ignored. */
 function sidebarRow(frame: string, title: string): number {
   return frame
     .split("\n")
@@ -164,16 +174,28 @@ describe("App", () => {
     }
   })
 
-  test("an existing config replaces the setup form with the New file button", async () => {
-    mkdirSync(dirname(configFile()), { recursive: true })
-    writeFileSync(configFile(), JSON.stringify({ home_dir: "~/jotxt" }))
-    const older = join(home, "jotxt", "older.txt")
-    const newer = join(home, "jotxt", "newer.txt")
-    mkdirSync(join(home, "jotxt"), { recursive: true })
-    writeFileSync(older, "")
-    writeFileSync(newer, "")
-    utimesSync(older, new Date(1_000), new Date(1_000))
-    utimesSync(newer, new Date(2_000), new Date(2_000))
+  test("an existing config with an empty folder shows the New file button", async () => {
+    writeConfig()
+    const setup = await testRender(() => <App />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
+    try {
+      const frame = await setup.waitForFrame((value) =>
+        value.includes("New file"),
+      )
+      expect(frame.includes("No config detected")).toBe(false)
+      expect(frame.includes("Create config file")).toBe(false)
+      expect(frame.includes("Rename")).toBe(false)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("startup opens the most recently edited jot", async () => {
+    writeConfig()
+    writeJot("older.txt", "older body", 1_000)
+    writeJot("newer.txt", "newer body", 2_000)
     const setup = await testRender(() => <App />, {
       width: WIDTH,
       height: HEIGHT,
@@ -181,20 +203,17 @@ describe("App", () => {
     try {
       const frame = await setup.waitForFrame(
         (value) =>
-          value.includes("New file") &&
-          value.includes("newer") &&
-          value.includes("older"),
+          value.includes("newer body") &&
+          value.includes("newer.txt") &&
+          value.includes("Rename"),
       )
-      expect(frame.includes("No config detected")).toBe(false)
-      expect(frame.includes("Create config file")).toBe(false)
-      // The sidebar lists the home folder's jots, newest first, titled
-      // without the extension.
+      // The sidebar lists both, newest first, and the open one is marked.
       const rows = frame.split("\n")
       const newerRow = rows.findIndex((row) => row.includes("newer"))
       const olderRow = rows.findIndex((row) => row.includes("older"))
       expect(newerRow).toBeGreaterThan(1)
       expect(olderRow).toBeGreaterThan(newerRow)
-      expect(frame.includes(".txt")).toBe(false)
+      expect(spanFg(setup, "newer")).toBe(4)
     } finally {
       setup.renderer.destroy()
     }
@@ -263,17 +282,8 @@ describe("App", () => {
       height: HEIGHT,
     })
     try {
-      const frame = await setup.waitForFrame((value) =>
-        value.includes("Create config file"),
-      )
-      const rows = frame.split("\n")
-      const buttonRowIndex = rows.findIndex((row) =>
-        row.includes("Create config file"),
-      )
-      const buttonColumn = (rows[buttonRowIndex] ?? "").indexOf(
-        "Create config file",
-      )
-      await setup.mockMouse.click(buttonColumn, buttonRowIndex)
+      await setup.waitForFrame((value) => value.includes("Create config file"))
+      await clickLabel(setup, "Create config file")
       await setup.waitForFrame((value) => value.includes("New file"))
       const saved: unknown = JSON.parse(readFileSync(configFile(), "utf8"))
       expect(saved).toEqual({ home_dir: "~/jotxt" })
@@ -315,18 +325,22 @@ describe("App", () => {
     })
     try {
       await setup.waitForFrame(
-        (value) => value.includes("newer") && value.includes("older"),
+        (value) =>
+          value.includes("newer body") &&
+          value.includes("newer") &&
+          value.includes("older"),
       )
-      // Content → sidebar; the first Down lands on the newest jot.
+      // Content → sidebar; newer is already open and selected, so one
+      // Down moves the highlight to older.
       setup.mockInput.pressTab({ shift: true })
       setup.mockInput.pressArrow("down")
       await setup.flush()
-      expect(spanBg(setup, "newer")).toBe(4)
+      expect(spanBg(setup, "older")).toBe(4)
       setup.mockInput.pressEnter()
       const frame = await setup.waitForFrame(
-        (value) => value.includes("Rename") && value.includes("newer body"),
+        (value) => value.includes("Rename") && value.includes("older body"),
       )
-      expect(frame.includes("newer.txt")).toBe(true)
+      expect(frame.includes("older.txt")).toBe(true)
     } finally {
       setup.renderer.destroy()
     }
@@ -345,9 +359,7 @@ describe("App", () => {
         (value) => value.includes("newer") && value.includes("older"),
       )
       await clickRow(setup, "older")
-      await setup.waitForFrame(
-        (value) => value.includes("older.txt") && value.includes("Rename"),
-      )
+      await setup.waitForFrame((value) => value.includes("older.txt"))
       await setup.flush()
       // The click moved the keyboard to the editor: the row stays marked
       // with primary text, not the filled focused look.
@@ -358,7 +370,8 @@ describe("App", () => {
       setup.mockInput.pressTab({ shift: true })
       await setup.flush()
       expect(spanBg(setup, "older")).toBe(4)
-      // The keyboard moved to the editor: typing lands in the text area.
+      // Enter gives the keyboard back to the editor: typing lands in
+      // the text area.
       setup.mockInput.pressEnter()
       await setup.waitForFrame((value) => value.includes("Rename"))
       await setup.mockInput.typeText("typed")
@@ -380,10 +393,7 @@ describe("App", () => {
       await setup.waitForFrame(
         (value) => value.includes("alpha") && value.includes("beta"),
       )
-      await clickRow(setup, "alpha")
-      await setup.waitForFrame(
-        (value) => value.includes("alpha.txt") && value.includes("Rename"),
-      )
+      // Startup opened alpha; type into it.
       await setup.mockInput.typeText("draft")
       await setup.waitForFrame((value) => value.includes("draft"))
       // Clicking beta switches the editor, saving alpha on the way out.
@@ -411,17 +421,13 @@ describe("App", () => {
       // Opening beta autosaves alpha first; with nothing edited, that
       // must not bump alpha's modified time and reorder the list.
       await clickRow(setup, "beta")
-      await setup.waitForFrame(
-        (value) => value.includes("beta.txt") && value.includes("Rename"),
-      )
+      await setup.waitForFrame((value) => value.includes("beta.txt"))
       await setup.flush()
       let frame = setup.captureCharFrame()
       expect(sidebarRow(frame, "alpha")).toBeLessThan(sidebarRow(frame, "beta"))
       // And back again: beta is untouched too.
       await clickRow(setup, "alpha")
-      await setup.waitForFrame(
-        (value) => value.includes("alpha.txt") && value.includes("Rename"),
-      )
+      await setup.waitForFrame((value) => value.includes("alpha.txt"))
       await setup.flush()
       frame = setup.captureCharFrame()
       expect(sidebarRow(frame, "alpha")).toBeLessThan(sidebarRow(frame, "beta"))
@@ -445,9 +451,7 @@ describe("App", () => {
       )
       // Open beta (the older jot), edit it, and Save.
       await clickRow(setup, "beta")
-      await setup.waitForFrame(
-        (value) => value.includes("beta.txt") && value.includes("Rename"),
-      )
+      await setup.waitForFrame((value) => value.includes("beta.txt"))
       await setup.mockInput.typeText("edited")
       await setup.waitForFrame((value) => value.includes("edited"))
       // Text area → Save → Enter.
@@ -478,9 +482,7 @@ describe("App", () => {
           sidebarRow(value, "alpha") > -1 && sidebarRow(value, "beta") > -1,
       )
       await clickRow(setup, "beta")
-      await setup.waitForFrame(
-        (value) => value.includes("beta.txt") && value.includes("Rename"),
-      )
+      await setup.waitForFrame((value) => value.includes("beta.txt"))
       await setup.mockInput.typeText("draft")
       await setup.waitForFrame((value) => value.includes("draft"))
       // Back to the list, up to alpha, and open it: beta autosaves.
@@ -508,14 +510,7 @@ describe("App", () => {
       height: HEIGHT,
     })
     try {
-      await setup.waitForFrame(
-        (value) => value.includes("a") && value.includes("b"),
-      )
-      // Open a.txt from the sidebar, then type into it.
-      setup.mockInput.pressTab({ shift: true })
-      setup.mockInput.pressArrow("down")
-      setup.mockInput.pressEnter()
-      await setup.waitForFrame((value) => value.includes("Rename"))
+      await setup.waitForFrame((value) => value.includes("a.txt"))
       await setup.mockInput.typeText("draft")
       await setup.waitForFrame((value) => value.includes("draft"))
       // Browse to b.txt and open it: a.txt is saved on the way out.
@@ -524,6 +519,116 @@ describe("App", () => {
       setup.mockInput.pressEnter()
       await setup.waitForFrame((value) => value.includes("b.txt"))
       expect(readFileSync(first, "utf8")).toBe("draft")
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("the search bar filters and opens a jot with Enter", async () => {
+    writeConfig()
+    writeJot("older.txt", "older body", 1_000)
+    writeJot("newer.txt", "newer body", 2_000)
+    const setup = await testRender(() => <App />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("newer body"))
+      // Text area → search (Up on the first line), then filter.
+      setup.mockInput.pressArrow("up")
+      await setup.mockInput.typeText("old")
+      await setup.waitForFrame(
+        (value) => value.includes("older") && !value.includes("No matches"),
+      )
+      setup.mockInput.pressEnter()
+      const frame = await setup.waitForFrame((value) =>
+        value.includes("older body"),
+      )
+      expect(frame.includes("older.txt")).toBe(true)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("an unmatched search creates a named jot", async () => {
+    writeConfig()
+    writeJot("alpha.txt", "alpha body", 2_000)
+    const setup = await testRender(() => <App />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("alpha body"))
+      setup.mockInput.pressArrow("up")
+      await setup.mockInput.typeText("fresh")
+      await setup.waitForFrame((value) => value.includes("fresh"))
+      setup.mockInput.pressEnter()
+      await setup.waitForFrame((value) => value.includes("fresh.txt"))
+      expect(
+        readdirSync(join(home, "jotxt")).sort((a, b) => a.localeCompare(b)),
+      ).toEqual(["alpha.txt", "fresh.txt"])
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("a rename refreshes the list and keeps the jot selected", async () => {
+    writeConfig()
+    writeJot("old.txt", "x", 1_000)
+    const setup = await testRender(() => <App />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("old.txt"))
+      // The startup jot is open: Rename flips the bar into its form.
+      await clickLabel(setup, "Rename")
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      setup.mockInput.pressKey("END")
+      for (let i = 0; i < "old.txt".length; i++)
+        setup.mockInput.pressBackspace()
+      await setup.mockInput.typeText("new")
+      setup.mockInput.pressEnter()
+      await setup.waitForFrame((value) => value.includes("new.txt"))
+      await setup.flush()
+      expect(readdirSync(join(home, "jotxt"))).toEqual(["new.txt"])
+      expect(spanFg(setup, "new")).toBe(4)
+      expect(spanBg(setup, "new")).not.toBe(4)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("deleting the open jot opens the next one", async () => {
+    writeConfig()
+    writeJot("keep.txt", "keep body", 1_000)
+    const gone = writeJot("gone.txt", "gone body", 2_000)
+    const setup = await testRender(() => <App />, {
+      width: WIDTH,
+      height: HEIGHT,
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("gone body"))
+      // Open the confirmation from the action bar's Delete button.
+      await clickLabel(setup, "Delete")
+      const dialog = await setup.waitForFrame((value) =>
+        value.includes('Delete "gone.txt"?'),
+      )
+      // Confirm in the dialog.
+      const dialogRows = dialog.split("\n")
+      const yesRow = dialogRows.findIndex((value) => value.includes("Yes"))
+      await setup.mockMouse.click(
+        (dialogRows[yesRow] ?? "").indexOf("Yes"),
+        yesRow,
+      )
+      await setup.waitForFrame(
+        (value) =>
+          sidebarRow(value, "gone") === -1 &&
+          value.includes("keep body") &&
+          value.includes("keep.txt"),
+      )
+      expect(existsSync(gone)).toBe(false)
+      expect(sidebarRow(setup.captureCharFrame(), "keep")).toBeGreaterThan(-1)
     } finally {
       setup.renderer.destroy()
     }
@@ -551,87 +656,6 @@ describe("App", () => {
       // text, not the filled row.
       expect(spanFg(setup, title)).toBe(4)
       expect(spanBg(setup, title)).not.toBe(4)
-    } finally {
-      setup.renderer.destroy()
-    }
-  })
-
-  test("a rename refreshes the list and keeps the jot selected", async () => {
-    writeConfig()
-    writeJot("old.txt", "x", 1_000)
-    const setup = await testRender(() => <App />, {
-      width: WIDTH,
-      height: HEIGHT,
-    })
-    try {
-      await setup.waitForFrame((value) => value.includes("old"))
-      // Open old.txt from the sidebar.
-      setup.mockInput.pressTab({ shift: true })
-      setup.mockInput.pressArrow("down")
-      setup.mockInput.pressEnter()
-      await setup.waitForFrame(
-        (value) => value.includes("Rename") && value.includes("old.txt"),
-      )
-      // Text area → filename input: clear the prefilled name, type a new
-      // one, and commit with Enter.
-      setup.mockInput.pressTab()
-      setup.mockInput.pressTab()
-      setup.mockInput.pressTab()
-      setup.mockInput.pressKey("END")
-      for (let i = 0; i < "old.txt".length; i++)
-        setup.mockInput.pressBackspace()
-      await setup.mockInput.typeText("new")
-      setup.mockInput.pressEnter()
-      await setup.waitForFrame((value) => value.includes("new.txt"))
-      await setup.flush()
-      expect(readdirSync(join(home, "jotxt"))).toEqual(["new.txt"])
-      expect(spanFg(setup, "new")).toBe(4)
-      expect(spanBg(setup, "new")).not.toBe(4)
-    } finally {
-      setup.renderer.destroy()
-    }
-  })
-
-  test("deleting the open jot removes it and refreshes the sidebar", async () => {
-    writeConfig()
-    writeJot("keep.txt", "", 1_000)
-    const gone = writeJot("gone.txt", "", 2_000)
-    const setup = await testRender(() => <App />, {
-      width: WIDTH,
-      height: HEIGHT,
-    })
-    try {
-      await setup.waitForFrame(
-        (value) =>
-          sidebarRow(value, "keep") > -1 && sidebarRow(value, "gone") > -1,
-      )
-      await clickRow(setup, "gone")
-      await setup.waitForFrame(
-        (value) => value.includes("gone.txt") && value.includes("Rename"),
-      )
-      // Open the confirmation from the action bar's Delete button.
-      const rows = setup.captureCharFrame().split("\n")
-      const deleteRow = rows.findIndex((value) => value.includes("Delete"))
-      await setup.mockMouse.click(
-        (rows[deleteRow] ?? "").indexOf("Delete"),
-        deleteRow,
-      )
-      const dialog = await setup.waitForFrame((value) =>
-        value.includes('Delete "gone.txt"?'),
-      )
-      // Confirm in the dialog.
-      const dialogRows = dialog.split("\n")
-      const yesRow = dialogRows.findIndex((value) => value.includes("Yes"))
-      await setup.mockMouse.click(
-        (dialogRows[yesRow] ?? "").indexOf("Yes"),
-        yesRow,
-      )
-      await setup.waitForFrame(
-        (value) =>
-          sidebarRow(value, "gone") === -1 && value.includes("New file"),
-      )
-      expect(existsSync(gone)).toBe(false)
-      expect(sidebarRow(setup.captureCharFrame(), "keep")).toBeGreaterThan(-1)
     } finally {
       setup.renderer.destroy()
     }

@@ -41,41 +41,50 @@ Keep entries current as the app grows.
   left rule and a filled selected row; without focus the row stays
   marked as `primary` text.
 - **Editor** — the content area's jotting state
-  (`src/ui/editor.tsx`): the filename bar on top, the text area filling
-  the middle, and the action bar at the bottom. The text area is
-  focused on open; Tab walks the controls, Shift+Tab leaves the editor
-  for the sidebar list, and the arrow keys bridge the filename bar and
-  the text area (down commits the edited name and enters the text, up
-  from its first line returns, right at the end of the name reaches
-  Rename, left comes back).
+  (`src/ui/editor.tsx`, wired by `src/ui/editor-controller.ts`): the
+  filename bar on top, the text area filling the middle, and the action
+  bar at the bottom. The text area is focused on open; Tab walks the
+  controls, Shift+Tab leaves the editor for the sidebar list, and the
+  arrow keys bridge the filename bar and the text area (up from the
+  first line returns to the search, down from the search walks its
+  results).
 - **Filename bar** — the editor's full-width top row
-  (`src/ui/filename-bar.tsx`): an editable input prefilled with the
-  jot's filename, and the Rename button at its right end. Typed text is
-  sanitized into a safe file name: whitespace runs become a dash and
-  everything outside letters, numbers, `.`, `-`, `_` is dropped. Its
-  rounded border uses the `surface` token, turning `primary` while
-  either control owns the keyboard as a signal that the filename is
-  being edited.
+  (`src/ui/filename-bar.tsx`): the fast file search and the rename form
+  in one. Searching, the input filters the home folder's jots as you
+  type (case-insensitive on the title, exact matches first, a spaced
+  query also matching dashed names); a dropdown under it lists the
+  matches with the highlighted one marked. Up/Down move the highlight,
+  Enter opens it immediately (the open jot's draft is saved first),
+  Escape clears the query, and the input's placeholder is the open
+  jot's name. The contextual button at its right end reads Rename while
+  the query is empty, Open when the query names an existing jot, and New
+  file otherwise. Clicking Rename turns the row into
+  `Rename: <input>` with Save and Cancel at the right: Save commits the
+  name, Cancel returns to the search. Its rounded border uses the
+  `surface` token, turning `primary` while any of its controls owns the
+  keyboard. The dropdown is a display-only OpenTUI `select`: the input
+  keeps the keyboard, so the select never steals typing (and its rows
+  are keyboard-picked, not clicked).
 - **Text area** — the editor's multiline plain-text input filling the
   space between the bars: the jot itself.
 - **Action bar** — the editor's bottom row: the Save button on the
   left and the Delete button on the right.
-- **Rename button** — the button at the right of the filename bar:
-  commits the edited name (edges trimmed, `.txt` added when missing)
-  and renames the file on disk, refusing to overwrite another file. It
-  saves the text area's contents first, then reloads the renamed file
-  so the editor rebinds to it. An unusable or taken name shows an
-  error line instead; a successful rename hands the keyboard to the
-  text area.
+- **Rename form** — the filename bar's second face, entered from the
+  Rename button: `Rename:` and the editable name, with Save and Cancel.
+  Save saves the text area, commits the name (edges trimmed, `.txt`
+  added when missing) and renames the file on disk, refusing to
+  overwrite another file; a successful rename reloads the renamed file
+  so the editor rebinds to it, and an unusable or taken name shows an
+  error line and keeps the form. Cancel returns to the search.
 - **Save button** — the action bar's left button: writes the text
   area's contents back to the jot's file, atomically. A failed write
   shows an error line.
 - **Delete button** — the action bar's right button: opens the
   **confirm dialog** instead of deleting immediately. Confirming
-  removes the open jot's file, closes the editor (the content area
-  returns to the New file button), clears the sidebar highlight, and
-  re-reads the list; a failed delete keeps the editor open with an
-  error line.
+  removes the open jot's file, opens the next most recent jot (the
+  content area returns to the New file button when none remain),
+  clears the sidebar highlight, and re-reads the list; a failed delete
+  keeps the editor open with an error line.
 - **Confirm dialog** — the centered Yes/Cancel box the Delete button
   opens, drawn over the content area so clicks can't reach the editor
   behind it. Cancel starts focused, so Enter alone never destroys a
@@ -103,10 +112,12 @@ Keep entries current as the app grows.
 - **Config path hint** — the muted line under the button naming where
   the config lives: `~/.config/jotxt/config.json`.
 - **New file button** — the focused `▤ New file` button that replaces
-  the config setup form once a config exists. Pressing it (a left-button
-  click, or Enter routed by the content area) creates a new untitled jot
-  in the home folder and opens it in the editor, refreshing the sidebar
-  list and selecting the new jot.
+  the config setup form once a config exists and no jot is open (an empty
+  home folder at startup, or after the last jot is deleted). Pressing it
+  (a left-button click, or Enter routed by the content area) creates a
+  new untitled jot in the home folder and opens it in the editor,
+  refreshing the sidebar list and selecting the new jot. While a jot is
+  open, the filename bar's New file action creates named jots instead.
 - **Placeholder** — obvious stand-in text or markup meant to be
   replaced with real content. Placeholder strings live in named
   `*_PLACEHOLDER` constants or prop defaults next to their component.
@@ -130,9 +141,10 @@ Keep entries current as the app grows.
   highlighted with the `primary` background; the open jot is the one the
   editor shows. They can differ while browsing: the arrow keys move the
   highlight and Enter opens it, while a click opens the row directly.
-  Creating or renaming a jot moves both to the new file, and opening
-  another jot first saves the open one's latest text, so switching never
-  loses a draft.
+  At startup the most recently edited jot opens automatically (an empty
+  folder shows the New file button instead). Creating or renaming a jot
+  moves both to the new file, and opening another jot first saves the
+  open one's latest text, so switching never loses a draft.
 
 - **Jot list** — the sidebar's list of jots (`JotList` in
   `src/ui/jot-list.tsx`, fed by `listJots` in `src/logic/jot.ts`):

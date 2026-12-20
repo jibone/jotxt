@@ -12,8 +12,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   createJot,
+  createNamedJot,
   deleteJot,
+  filterJots,
   finalizeFileName,
+  findExactJot,
   listJots,
   readJot,
   renameJot,
@@ -78,6 +81,117 @@ describe("createJot", () => {
     const blocked = join(home, "blocked")
     writeFileSync(blocked, "not a directory")
     expect(createJot(blocked, NOW)).toBeNull()
+  })
+})
+
+describe("filterJots", () => {
+  const jots = [
+    { path: "/j/foobar.txt", title: "foobar", modifiedAt: 3 },
+    { path: "/j/foo.txt", title: "foo", modifiedAt: 2 },
+    { path: "/j/my-note.txt", title: "my-note", modifiedAt: 1 },
+  ]
+
+  test("an empty query returns every jot in order", () => {
+    expect(filterJots(jots, "")).toEqual(jots)
+    expect(filterJots(jots, "   ")).toEqual(jots)
+  })
+
+  test("matches titles case-insensitively", () => {
+    expect(filterJots(jots, "FOO").map((jot) => jot.title)).toEqual([
+      "foo",
+      "foobar",
+    ])
+  })
+
+  test("ranks exact, then prefix, then substring matches", () => {
+    expect(filterJots(jots, "foo").map((jot) => jot.title)).toEqual([
+      "foo",
+      "foobar",
+    ])
+    expect(
+      filterJots(
+        [...jots, { path: "/j/xfoo.txt", title: "xfoo", modifiedAt: 0 }],
+        "foo",
+      ).map((jot) => jot.title),
+    ).toEqual(["foo", "foobar", "xfoo"])
+  })
+
+  test("keeps the modified-time order within a rank", () => {
+    const tied = [
+      { path: "/j/a-note.txt", title: "a-note", modifiedAt: 2 },
+      { path: "/j/b-note.txt", title: "b-note", modifiedAt: 1 },
+    ]
+    expect(filterJots(tied, "note").map((jot) => jot.title)).toEqual([
+      "a-note",
+      "b-note",
+    ])
+  })
+
+  test("matches a dashed title from a spaced query", () => {
+    expect(filterJots(jots, "my note").map((jot) => jot.title)).toEqual([
+      "my-note",
+    ])
+  })
+
+  test("matches a query that carries the extension", () => {
+    expect(filterJots(jots, "my-note.txt").map((jot) => jot.title)).toEqual([
+      "my-note",
+    ])
+  })
+
+  test("lists nothing when no title matches", () => {
+    expect(filterJots(jots, "zzz")).toEqual([])
+  })
+})
+
+describe("findExactJot", () => {
+  const jots = [{ path: "/j/note.txt", title: "note", modifiedAt: 1 }]
+
+  test("finds the jot a query finalizes to", () => {
+    expect(findExactJot(jots, "note")?.path).toBe("/j/note.txt")
+    expect(findExactJot(jots, "note.txt")?.path).toBe("/j/note.txt")
+  })
+
+  test("is case-insensitive", () => {
+    expect(findExactJot(jots, "NOTE")?.path).toBe("/j/note.txt")
+  })
+
+  test("returns null for a missing or empty name", () => {
+    expect(findExactJot(jots, "other")).toBeNull()
+    expect(findExactJot(jots, " / ")).toBeNull()
+  })
+})
+
+describe("createNamedJot", () => {
+  test("creates the finalized name and returns it loaded", () => {
+    const home = tempDir()
+    const jot = createNamedJot(home, "my note")
+    if (jot === null) throw new Error("expected a jot")
+    expect(jot.name).toBe("my-note.txt")
+    expect(jot.path).toBe(join(home, "my-note.txt"))
+    expect(jot.content).toBe("")
+    expect(readFileSync(jot.path, "utf8")).toBe("")
+  })
+
+  test("refuses a name that already exists, keeping its contents", () => {
+    const home = tempDir()
+    const path = join(home, "note.txt")
+    writeFileSync(path, "keep me")
+    expect(createNamedJot(home, "note")).toBeNull()
+    expect(readFileSync(path, "utf8")).toBe("keep me")
+  })
+
+  test("refuses an unusable name", () => {
+    const home = tempDir()
+    expect(createNamedJot(home, " / ")).toBeNull()
+    expect(createNamedJot(home, "---")).toBeNull()
+  })
+
+  test("returns null when the home folder cannot be created", () => {
+    const home = tempDir()
+    const blocked = join(home, "blocked")
+    writeFileSync(blocked, "not a directory")
+    expect(createNamedJot(blocked, "note")).toBeNull()
   })
 })
 

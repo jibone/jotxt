@@ -13,17 +13,22 @@ the body shows the inline config setup form under the wordmark (a
 "No config detected"
 note, a `home_dir` input prefilled with `~/jotxt`, a "Create config
 file" button, and the config path hint), whose submit writes the
-config and creates the home folder. With a config loaded, the body
-shows a focused "New file" button instead; pressing it creates
-`untitled-<unixtimestamp>.txt` in the home folder and opens the editor
-(a filename bar with a Rename button, the text area, and Save/Delete
-actions; Delete asks for confirmation before removing the jot). The
-sidebar is linked to the editor: Shift+Tab focuses the
+config and creates the home folder. With a config loaded, the most
+recently edited jot opens in the editor; an empty home folder shows
+the wordmark with a focused "New file" button instead. The editor is a
+filename bar, a text area, and a Save/Delete action bar (Delete asks
+for confirmation, then opens the next jot). The filename bar is a fast
+file search over the home folder: typing filters a dropdown of
+matches, Up/Down move the highlight, Enter opens one, Escape clears,
+and its right button follows the query — Rename (empty query), Open
+(an exact existing name), or New file (creates and opens the typed
+name). Rename turns the bar into a `Rename: <input>` form with
+Save/Cancel. The sidebar is linked to the editor: Shift+Tab focuses the
 list, Up/Down highlight an entry, and Enter or a left click opens it,
 saving the previous jot first; Tab or Escape returns to the editor. The
-list is re-read after saves that changed a jot and after a delete, so it
-stays current. Shared vocabulary lives in `GLOSSARY.md`.
-Rewrite this section as the app grows.
+list is re-read after saves that changed a jot and after creates,
+renames, and deletes, so it stays current. Shared vocabulary lives in
+`GLOSSARY.md`. Rewrite this section as the app grows.
 
 Code layout: `index.tsx` is a thin entry. `src/ui/` renders the
 screens. Non-UI behavior belongs in `src/logic/` (the theme token
