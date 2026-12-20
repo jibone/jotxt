@@ -11,10 +11,16 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createSignal } from "solid-js"
+import { createEffect, createSignal } from "solid-js"
 import type { JotxtConfig } from "../logic/config"
-import { createJot, deleteJot, readJot } from "../logic/jot"
-import type { JotFile, RenamedJot } from "../logic/jot"
+import {
+  createJot,
+  createNamedJot,
+  deleteJot,
+  listJots,
+  readJot,
+} from "../logic/jot"
+import type { JotFile, JotSummary, RenamedJot } from "../logic/jot"
 import { ContentArea } from "./content-area"
 
 const WIDTH = 60
@@ -55,11 +61,17 @@ function jotDir(): string {
 }
 
 /** ContentArea with the workspace state the main screen normally owns:
- *  the open jot, its error line, and the create/rename handlers that
- *  update it. */
+ *  the open jot, the sidebar list, its error line, and the
+ *  create/open/rename/delete handlers that update them. */
 function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
   const [jot, setJot] = createSignal<JotFile | null>(null)
   const [error, setError] = createSignal<string | null>(null)
+  const [jots, setJots] = createSignal<JotSummary[]>([])
+
+  const refresh = (value: JotxtConfig | null): void => {
+    setJots(value === null ? [] : listJots(value.home_dir))
+  }
+  createEffect(() => refresh(props.config))
 
   const create = (): boolean => {
     if (props.config === null) return false
@@ -70,6 +82,31 @@ function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
     }
     setError(null)
     setJot(created)
+    refresh(props.config)
+    return true
+  }
+
+  const createNamed = (name: string): boolean => {
+    if (props.config === null) return false
+    const created = createNamedJot(props.config.home_dir, name)
+    if (created === null) {
+      setError("Could not create file")
+      return false
+    }
+    setError(null)
+    setJot(created)
+    refresh(props.config)
+    return true
+  }
+
+  const open = (path: string): boolean => {
+    const file = readJot(path)
+    if (file === null) {
+      setError("Could not open file")
+      return false
+    }
+    setError(null)
+    setJot(file)
     return true
   }
 
@@ -80,6 +117,7 @@ function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
       name: renamed.name,
       content: reloaded?.content ?? savedContent,
     })
+    refresh(props.config)
   }
 
   /** The editor's confirmed delete: remove the file and close it, like
@@ -88,6 +126,7 @@ function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
     const current = jot()
     if (current !== null) deleteJot(current.path)
     setJot(null)
+    refresh(props.config)
   }
 
   return (
@@ -97,10 +136,13 @@ function Harness(props: Readonly<{ config: JotxtConfig | null }>) {
       active={true}
       jot={jot()}
       error={error()}
+      jots={jots()}
       onCreateJot={create}
+      onOpenJot={open}
+      onCreateNamedJot={createNamed}
       onRenamed={adoptRenamed}
       onContentChange={() => undefined}
-      onSaved={() => undefined}
+      onSaved={() => refresh(props.config)}
       onDeleted={remove}
       onFocusContent={() => undefined}
     />
@@ -124,16 +166,15 @@ async function openEditor(setup: TestRendererSetup): Promise<void> {
   )
 }
 
-/** Focuses the filename input, clears `current`, and types `name`. */
+/** Enters rename mode, clears `current`, and types `name`. */
 async function editName(
   setup: TestRendererSetup,
   current: string,
   name: string,
 ): Promise<void> {
-  // Text area → Save → Delete → filename input (forward Tab order).
-  setup.mockInput.pressTab()
-  setup.mockInput.pressTab()
-  setup.mockInput.pressTab()
+  const rename = labelAt(setup.captureCharFrame(), "Rename")
+  await setup.mockMouse.click(rename.column, rename.row)
+  await setup.waitForFrame((value) => value.includes("Rename:"))
   setup.mockInput.pressKey("END")
   for (let i = 0; i < current.length; i++) setup.mockInput.pressBackspace()
   await setup.mockInput.typeText(name)
@@ -235,7 +276,7 @@ describe("ContentArea", () => {
     }
   })
 
-  test("ArrowDown commits the name and returns to the text area", async () => {
+  test("a committed rename hands the keyboard back to the text area", async () => {
     const setup = await testRender(
       () => <Harness config={{ home_dir: "~/jotxt" }} />,
       { width: WIDTH, height: HEIGHT },
@@ -243,7 +284,7 @@ describe("ContentArea", () => {
     try {
       await openEditor(setup)
       await editName(setup, onlyJot(), "arrow")
-      setup.mockInput.pressArrow("down")
+      setup.mockInput.pressEnter()
       await setup.waitForFrame((value) => value.includes("arrow.txt"))
       expect(readdirSync(jotDir())).toEqual(["arrow.txt"])
       // The remounted editor focuses the text area: typing lands there.
@@ -273,7 +314,7 @@ describe("ContentArea", () => {
         value.includes("Could not rename file"),
       )
       expect(existsSync(join(jotDir(), current))).toBe(true)
-      // No remount: typing extends the filename draft.
+      // No remount: typing extends the rename draft.
       await setup.mockInput.typeText("x")
       await setup.waitForFrame((value) => value.includes("takenx"))
     } finally {

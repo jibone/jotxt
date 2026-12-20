@@ -1,16 +1,9 @@
-import type {
-  InputRenderable,
-  KeyEvent,
-  TextareaRenderable,
-} from "@opentui/core"
-import { useKeyboard } from "@opentui/solid"
-import { createSignal, Show } from "solid-js"
+import { Show } from "solid-js"
 import type { Component } from "solid-js"
-import type { JotFile, RenamedJot } from "../logic/jot"
-import { finalizeFileName, renameJot, saveJot } from "../logic/jot"
+import type { JotFile, JotSummary, RenamedJot } from "../logic/jot"
 import { ActionBar } from "./action-bar"
-import type { ConfirmChoice } from "./confirm-dialog"
 import { ConfirmDialog } from "./confirm-dialog"
+import { createEditorController } from "./editor-controller"
 import { FilenameBar } from "./filename-bar"
 import { JotTextArea } from "./jot-text-area"
 import { useTheme } from "./theme-provider"
@@ -23,10 +16,18 @@ export interface EditorProps {
   active: boolean
   /** Workspace error to show under the action bar, or null. */
   error: string | null
+  /** The home folder's jots, newest first: the search bar filters them. */
+  jots: JotSummary[]
   /** Adopts a committed rename: the new identity plus the content that
    *  was saved just before renaming. The owner swaps the jot, which
    *  remounts the editor from the renamed file. */
   onRenamed: (renamed: RenamedJot, savedContent: string) => void
+  /** Opens the jot at `path` from the search bar; true when the editor
+   *  now shows it. */
+  onOpenJot: (path: string) => boolean
+  /** Creates and opens a jot named after the search query; true when it
+   *  was made. */
+  onCreateNamedJot: (name: string) => boolean
   /** The text area's latest text, reported for autosave on switches. */
   onContentChange: (content: string) => void
   /** A write reached the file, so the owner can re-read the list (the
@@ -36,169 +37,9 @@ export interface EditorProps {
    *  keyboard. */
   onFocusContent: () => void
   /** The confirmed delete removed the open jot's file, so the owner
-   *  should close the editor and re-read the sidebar list. */
+   *  should close it, open the next most recent jot, and re-read the
+   *  sidebar list. */
   onDeleted: () => void
-}
-
-/** Controls that can own the keyboard, in Tab order. */
-const FOCUS_ORDER = ["name", "rename", "content", "save", "delete"] as const
-type FocusTarget = (typeof FOCUS_ORDER)[number]
-
-/** What the key router reads from the editor: the focused control, the
- *  two text renderables, and the actions it can trigger. */
-interface EditorKeyContext {
-  focus: () => FocusTarget
-  contentArea: () => TextareaRenderable | undefined
-  nameInput: () => InputRenderable | undefined
-  setFocus: (target: FocusTarget) => void
-  save: () => void
-  rename: () => void
-  requestDelete: () => void
-}
-
-/** Whether the filename cursor sits at the end of the text, so the next
- *  right arrow should leave the input for Rename. */
-function atEndOfName(input: InputRenderable | undefined): boolean {
-  if (input === undefined) return true
-  const index = input.editBuffer.cellOffsetToStringIndex(input.cursorOffset)
-  return index >= input.plainText.length
-}
-
-/** Moves through the Tab order, wrapping at both ends. */
-function cycleFocus(ctx: EditorKeyContext, direction: 1 | -1): void {
-  const index = FOCUS_ORDER.indexOf(ctx.focus())
-  const next = (index + direction + FOCUS_ORDER.length) % FOCUS_ORDER.length
-  ctx.setFocus(FOCUS_ORDER[next] ?? "content")
-}
-
-/** Arrow-key navigation across the filename bar and the text area: down
- *  leaves the bar (committing the edited name first), up on the text's
- *  first line returns to it, right at the end of the name reaches
- *  Rename, and left comes back. Returns true when the key was consumed. */
-function routeArrowKey(key: KeyEvent, ctx: EditorKeyContext): boolean {
-  if (
-    key.name === "down" &&
-    (ctx.focus() === "name" || ctx.focus() === "rename")
-  ) {
-    // The rename keeps the keyboard in the bar when the name can't be
-    // committed, so the error line is visible next to the field.
-    ctx.rename()
-    return true
-  }
-  if (
-    key.name === "up" &&
-    ctx.focus() === "content" &&
-    ctx.contentArea()?.logicalCursor.row === 0
-  ) {
-    ctx.setFocus("name")
-    return true
-  }
-  if (
-    key.name === "right" &&
-    ctx.focus() === "name" &&
-    atEndOfName(ctx.nameInput())
-  ) {
-    ctx.setFocus("rename")
-    return true
-  }
-  if (key.name === "left" && ctx.focus() === "rename") {
-    ctx.setFocus("name")
-    return true
-  }
-  return false
-}
-
-/** Enter activates the focused button. Returns true when consumed. */
-function routeEnterKey(key: KeyEvent, ctx: EditorKeyContext): boolean {
-  if (key.name !== "return") return false
-  if (ctx.focus() === "save") {
-    ctx.save()
-    return true
-  }
-  if (ctx.focus() === "rename") {
-    ctx.rename()
-    return true
-  }
-  if (ctx.focus() === "delete") {
-    ctx.requestDelete()
-    return true
-  }
-  return false
-}
-
-/** Routes a key to the editor's focused control: Tab cycles (Shift+Tab
- *  belongs to the owning screen, which leaves the editor for the
- *  sidebar), arrows and Enter reach the focused control's neighbors or
- *  action. */
-function routeEditorKey(key: KeyEvent, ctx: EditorKeyContext): void {
-  if (key.name === "tab") {
-    if (key.shift) return
-    key.stopPropagation()
-    cycleFocus(ctx, 1)
-    return
-  }
-  if (routeArrowKey(key, ctx) || routeEnterKey(key, ctx)) key.stopPropagation()
-}
-
-/** What the confirmation dialog's key router reads and triggers. */
-interface ConfirmKeyContext {
-  choice: () => ConfirmChoice
-  setChoice: (choice: ConfirmChoice) => void
-  confirm: () => void
-  cancel: () => void
-}
-
-/** Routes a key while the delete confirmation is open: left/right/Tab
- *  toggle the choice, Enter activates it, Escape cancels. Every key is
- *  consumed, so nothing types into the editor behind the dialog. */
-function routeConfirmKey(key: KeyEvent, ctx: ConfirmKeyContext): void {
-  key.stopPropagation()
-  if (key.name === "escape") {
-    ctx.cancel()
-    return
-  }
-  if (key.name === "return") {
-    if (ctx.choice() === "yes") ctx.confirm()
-    else ctx.cancel()
-    return
-  }
-  if (key.name === "left" || key.name === "right" || key.name === "tab") {
-    ctx.setChoice(ctx.choice() === "yes" ? "cancel" : "yes")
-  }
-}
-
-/** The delete confirmation's state and the three ways it closes. Only
- *  `confirm` reports the delete; a cancel returns the keyboard to the
- *  text area. Cancel starts focused, so Enter alone never destroys a
- *  jot. */
-interface DeleteConfirmation extends ConfirmKeyContext {
-  confirming: () => boolean
-  request: () => void
-}
-
-function createDeleteConfirmation(
-  setFocus: (target: FocusTarget) => void,
-  onDeleted: () => void,
-): DeleteConfirmation {
-  const [confirming, setConfirming] = createSignal(false)
-  const [choice, setChoice] = createSignal<ConfirmChoice>("cancel")
-  return {
-    confirming,
-    choice,
-    setChoice,
-    request: () => {
-      setChoice("cancel")
-      setConfirming(true)
-    },
-    cancel: () => {
-      setConfirming(false)
-      setFocus("content")
-    },
-    confirm: () => {
-      setConfirming(false)
-      onDeleted()
-    },
-  }
 }
 
 /** The error line under the action bar; nothing when there is no error. */
@@ -211,175 +52,83 @@ const ErrorLine: Component<{ message: string | null }> = (props) => {
   )
 }
 
-/** What the editor's write actions read and update. */
-interface EditorActionInput {
-  file: () => JotFile
-  name: () => string
-  contentArea: () => TextareaRenderable | undefined
-  setFocus: (target: FocusTarget) => void
-  setError: (message: string | null) => void
-  onRenamed: (renamed: RenamedJot, savedContent: string) => void
-  onSaved: () => void
-}
-
-/** Binds the editor's two write actions to the live renderables:
- *  `save` writes the text area back to the jot's file, `rename` commits
- *  the edited name and renames on disk. */
-function createEditorActions(input: EditorActionInput): {
-  save: () => void
-  rename: () => void
-} {
-  // What is already on disk; a no-op Save writes nothing, so it can't
-  // bump the jot's modified time (and reorder the sidebar).
-  let savedText = input.file().content
-
-  const save = (): void => {
-    const text = input.contentArea()?.plainText ?? ""
-    if (text === savedText) {
-      input.setError(null)
-      return
-    }
-    if (!saveJot(input.file().path, text)) {
-      input.setError("Could not save file")
-      return
-    }
-    savedText = text
-    input.setError(null)
-    input.onSaved()
-  }
-
-  /** Trim the name, add `.txt` when missing, save the text area, then
-   *  rename (never overwriting another). On success the owner swaps in
-   *  the renamed jot, remounting the editor from disk; on failure the
-   *  draft stays with an error line. */
-  const rename = (): void => {
-    const file = input.file()
-    const finalName = finalizeFileName(input.name())
-    if (finalName.length === 0) {
-      input.setError("Enter a file name")
-      return
-    }
-    if (finalName === file.name) {
-      input.setError(null)
-      input.setFocus("content")
-      return
-    }
-    const content = input.contentArea()?.plainText ?? ""
-    if (content !== savedText) {
-      if (!saveJot(file.path, content)) {
-        input.setError("Could not save file")
-        return
-      }
-      savedText = content
-      input.onSaved()
-    }
-    const renamed = renameJot(file.path, finalName)
-    if (renamed === null) {
-      input.setError("Could not rename file")
-      return
-    }
-    input.setError(null)
-    input.onRenamed(renamed, content)
-  }
-
-  return { save, rename }
-}
-
-/** The open jot's editor, filling the content area: a filename bar with a
- *  Rename button on its right, the text area in the middle, and an action
- *  bar with Save on the left and Delete on the right. The text area is
- *  focused on open; Tab walks the controls, Shift+Tab leaves for the
- *  sidebar, the arrow keys bridge the filename bar and the text area,
- *  Enter commits a rename (or activates Save/Delete), and Save writes the
- *  text back to the jot's file. Delete asks for confirmation in a
- *  centered Yes/Cancel dialog before the file is removed. */
+/** The open jot's editor, filling the content area: a filename bar on
+ *  top, the text area in the middle, and an action bar with Save on the
+ *  left and Delete on the right. The bar searches the home folder's jots
+ *  as you type (Enter opens the highlighted match, an unmatched name can
+ *  be created) and its Rename button flips it into a rename form with
+ *  Save/Cancel. The text area is focused on open; Tab walks the controls,
+ *  Shift+Tab leaves for the sidebar while searching, the arrow keys
+ *  bridge the bar and the text area, and Delete asks for confirmation in
+ *  a centered Yes/Cancel dialog before the file is removed. The
+ *  controller owns the state and the key routing; this component lays it
+ *  out. */
 export const Editor: Component<EditorProps> = (props) => {
-  // Edits to the name stay local until Rename commits them (and the
-  // `.txt` extension) to disk.
-  const [editedName, setEditedName] = createSignal<string | null>(null)
-  const name = (): string => editedName() ?? props.file.name
-  const [focus, setFocus] = createSignal<FocusTarget>("content")
-  const [error, setError] = createSignal<string | null>(null)
-  let contentArea: TextareaRenderable | undefined
-  let nameInput: InputRenderable | undefined
-
-  const { save, rename } = createEditorActions({
-    file: () => props.file,
-    name,
-    contentArea: () => contentArea,
-    setFocus,
-    setError,
-    onRenamed: (renamed, savedContent) =>
-      props.onRenamed(renamed, savedContent),
-    onSaved: () => props.onSaved(),
-  })
-
-  /** Moves the editor's own focus, tells the owner its column is active
-   *  again (a click can reach here while the sidebar has it), and runs
-   *  the control's action when it has one. */
-  const focusControl = (target: FocusTarget, action?: () => void): void => {
-    setFocus(target)
-    props.onFocusContent()
-    action?.()
-  }
-
-  const handleDeleted = (): void => props.onDeleted()
-  const confirmDelete = createDeleteConfirmation(setFocus, handleDeleted)
-
-  useKeyboard((key) => {
-    if (!props.active) return
-    if (confirmDelete.confirming()) return routeConfirmKey(key, confirmDelete)
-    routeEditorKey(key, {
-      focus,
-      contentArea: () => contentArea,
-      nameInput: () => nameInput,
-      setFocus,
-      save,
-      rename,
-      requestDelete: confirmDelete.request,
-    })
-  })
+  const editor = createEditorController(props)
+  const search = editor.search
 
   return (
     <box flexGrow={1} flexBasis={0} flexDirection="column">
       <FilenameBar
-        name={name()}
-        focused={props.active && focus() === "name"}
-        renameFocused={props.active && focus() === "rename"}
-        onInput={(value) => setEditedName(value)}
-        onSubmit={rename}
-        onFocus={() => focusControl("name")}
-        onRename={() => focusControl("rename", rename)}
-        inputRef={(el) => (nameInput = el)}
+        mode={search.mode()}
+        name={
+          search.mode() === "rename" ? search.renameDraft() : props.file.name
+        }
+        query={search.query()}
+        matches={search.matches()}
+        highlighted={search.highlighted()}
+        actionLabel={search.actionLabel()}
+        searchFocused={props.active && editor.focus() === "search"}
+        actionFocused={props.active && editor.focus() === "action"}
+        renameInputFocused={props.active && editor.focus() === "rename-input"}
+        renameSaveFocused={props.active && editor.focus() === "rename-save"}
+        renameCancelFocused={props.active && editor.focus() === "rename-cancel"}
+        onQueryChange={search.changeQuery}
+        onOpenMatch={search.openMatch}
+        onAction={() => editor.focusControl("action", search.runAction)}
+        onSearchFocus={() => editor.focusControl("search")}
+        onRenameInputFocus={() => editor.focusControl("rename-input")}
+        onRenameDraft={search.setRenameDraft}
+        onRenameSave={() =>
+          editor.focusControl("rename-save", editor.commitRename)
+        }
+        onRenameCancel={search.cancelRename}
+        searchInputRef={editor.searchInputRef}
       />
 
       <JotTextArea
         content={props.file.content}
-        focused={props.active && focus() === "content"}
-        onFocus={() => focusControl("content")}
+        focused={props.active && editor.focus() === "content"}
+        onFocus={() => editor.focusControl("content")}
         onContentChange={props.onContentChange}
-        contentRef={(el) => (contentArea = el)}
+        contentRef={editor.contentAreaRef}
       />
 
       <ActionBar
         saveFocused={
-          props.active && !confirmDelete.confirming() && focus() === "save"
+          props.active &&
+          !editor.confirmDelete.confirming() &&
+          editor.focus() === "save"
         }
         deleteFocused={
-          props.active && !confirmDelete.confirming() && focus() === "delete"
+          props.active &&
+          !editor.confirmDelete.confirming() &&
+          editor.focus() === "delete"
         }
-        onSave={() => focusControl("save", save)}
-        onDelete={() => focusControl("delete", confirmDelete.request)}
+        onSave={() => editor.focusControl("save", editor.save)}
+        onDelete={() =>
+          editor.focusControl("delete", editor.confirmDelete.request)
+        }
       />
 
-      <ErrorLine message={props.error ?? error()} />
+      <ErrorLine message={props.error ?? editor.error()} />
 
-      <Show when={confirmDelete.confirming()}>
+      <Show when={editor.confirmDelete.confirming()}>
         <ConfirmDialog
           message={`Delete "${props.file.name}"?`}
-          focused={confirmDelete.choice()}
-          onYes={confirmDelete.confirm}
-          onCancel={confirmDelete.cancel}
+          focused={editor.confirmDelete.choice()}
+          onYes={editor.confirmDelete.confirm}
+          onCancel={editor.confirmDelete.cancel}
         />
       </Show>
     </box>

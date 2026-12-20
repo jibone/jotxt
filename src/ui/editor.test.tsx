@@ -10,7 +10,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import type { JotFile } from "../logic/jot"
+import type { JotFile, JotSummary, RenamedJot } from "../logic/jot"
 import { Editor } from "./editor"
 
 const WIDTH = 60
@@ -31,11 +31,20 @@ afterEach(() => {
 })
 
 /** An open jot backed by a real file in a temp dir. */
-function jot(content = ""): JotFile {
+function jot(content = "", name = "note.txt"): JotFile {
   const dir = tempDir()
-  const path = join(dir, "note.txt")
+  const path = join(dir, name)
   writeFileSync(path, content)
-  return { path, name: "note.txt", content }
+  return { path, name, content }
+}
+
+/** The sidebar-style summaries for a set of jots, newest first. */
+function summaries(...files: JotFile[]): JotSummary[] {
+  return files.map((file, index) => ({
+    path: file.path,
+    title: file.name.replace(/\.txt$/u, ""),
+    modifiedAt: files.length - index,
+  }))
 }
 
 /** The label's global cell: its row and column in the frame. */
@@ -59,11 +68,6 @@ function labelBg(setup: TestRendererSetup, label: string): number | undefined {
   return undefined
 }
 
-/** The Rename button's painted background slot. */
-function renameButtonBg(setup: TestRendererSetup): number | undefined {
-  return labelBg(setup, "Rename")
-}
-
 /** Left-clicks a label's cell in the current frame. */
 async function clickLabel(
   setup: TestRendererSetup,
@@ -73,39 +77,46 @@ async function clickLabel(
   await setup.mockMouse.click(at.column, at.row)
 }
 
-/** Focuses the filename input from the text area: Tab walks the controls
- *  forward (content → Save → Delete → name). */
-function focusName(setup: TestRendererSetup): void {
+/** Focuses the search input from the text area: content → Save →
+ *  Delete → search. */
+function focusSearch(setup: TestRendererSetup): void {
   setup.mockInput.pressTab()
   setup.mockInput.pressTab()
   setup.mockInput.pressTab()
-  setup.mockInput.pressKey("END")
 }
 
-/** Types `name` into the filename input, clearing the prefilled name. */
-async function editName(
-  setup: TestRendererSetup,
-  name: string,
-  clear = "note.txt",
-): Promise<void> {
-  focusName(setup)
-  for (let i = 0; i < clear.length; i++) setup.mockInput.pressBackspace()
-  await setup.mockInput.typeText(name)
+/** Focuses the search row's action button (from the search input). */
+function focusAction(setup: TestRendererSetup): void {
+  setup.mockInput.pressTab()
 }
 
-/** The editor with a no-op rename sink; rename flows are covered where
- *  the owning state lives (content-area tests). */
-function renderEditor(file: JotFile, onDeleted: () => void = () => undefined) {
+/** Renders the editor with inert sinks; a test overrides the ones it
+ *  observes. */
+function renderEditor(
+  file: JotFile,
+  handlers: {
+    jots?: JotSummary[]
+    onRenamed?: (renamed: RenamedJot, savedContent: string) => void
+    onOpenJot?: (path: string) => boolean
+    onCreateNamedJot?: (name: string) => boolean
+    onContentChange?: (content: string) => void
+    onSaved?: () => void
+    onDeleted?: () => void
+  } = {},
+) {
   return testRender(
     () => (
       <Editor
         file={file}
         active={true}
         error={null}
-        onRenamed={() => undefined}
-        onContentChange={() => undefined}
-        onSaved={() => undefined}
-        onDeleted={onDeleted}
+        jots={handlers.jots ?? []}
+        onRenamed={handlers.onRenamed ?? (() => undefined)}
+        onOpenJot={handlers.onOpenJot ?? (() => true)}
+        onCreateNamedJot={handlers.onCreateNamedJot ?? (() => true)}
+        onContentChange={handlers.onContentChange ?? (() => undefined)}
+        onSaved={handlers.onSaved ?? (() => undefined)}
+        onDeleted={handlers.onDeleted ?? (() => undefined)}
         onFocusContent={() => undefined}
       />
     ),
@@ -114,7 +125,7 @@ function renderEditor(file: JotFile, onDeleted: () => void = () => undefined) {
 }
 
 describe("Editor", () => {
-  test("lays out the filename bar, text area, and action bar", async () => {
+  test("lays out the search bar, text area, and action bar", async () => {
     const file = jot()
     const setup = await renderEditor(file)
     try {
@@ -125,8 +136,8 @@ describe("Editor", () => {
       const rename = labelAt(frame, "Rename")
       const save = labelAt(frame, "Save")
       const del = labelAt(frame, "Delete")
-      // Filename bar: the name and Rename share the top row, Rename at
-      // the row's right end.
+      // Search bar: the placeholder name and Rename share the top row,
+      // Rename at the row's right end.
       expect(rename.row).toBe(name.row)
       expect(rename.column).toBeGreaterThan(name.column)
       expect(rename.column).toBeGreaterThan(WIDTH / 2)
@@ -134,8 +145,6 @@ describe("Editor", () => {
       // at the right edge of the same row.
       expect(save.row).toBeGreaterThan(name.row)
       expect(del.row).toBe(save.row)
-      // The bar's border and padding put the chip at column 2; its
-      // label is one cell in, at the chip's padding.
       expect(save.column).toBe(3)
       expect(del.column).toBeGreaterThan(save.column)
       expect(del.column).toBeGreaterThan(WIDTH / 2)
@@ -190,75 +199,235 @@ describe("Editor", () => {
     }
   })
 
-  test("arrow keys bridge the filename bar and the text area", async () => {
+  test("Up from the text area's first line returns to the search bar", async () => {
     const file = jot()
     const setup = await renderEditor(file)
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
-      // content → Save → Delete → filename input
-      setup.mockInput.pressTab()
-      setup.mockInput.pressTab()
-      setup.mockInput.pressTab()
-      // Down enters the text area.
-      setup.mockInput.pressArrow("down")
-      await setup.mockInput.typeText("typed")
-      let frame = await setup.waitForFrame((value) => value.includes("typed"))
-      const nameRow = frame
-        .split("\n")
-        .findIndex((row) => row.includes("note.txt"))
-      expect(frame.split("\n")[nameRow]?.includes("typed")).toBe(false)
-      // Up on the first line returns to the filename input.
       setup.mockInput.pressArrow("up")
-      await setup.mockInput.typeText("z")
-      frame = await setup.waitForFrame((value) => value.includes("note.txtz"))
-      expect(frame.includes("note.txtz")).toBe(true)
+      await setup.mockInput.typeText("zzz")
+      const frame = await setup.waitForFrame((value) => value.includes("zzz"))
+      // The query sits in the bar, not the text area.
+      const barRow = labelAt(frame, "zzz").row
+      expect(barRow).toBeLessThan(2)
     } finally {
       setup.renderer.destroy()
     }
   })
 
-  test("right at the end of the filename focuses Rename; left returns", async () => {
+  test("right at the end of the query focuses the action; left returns", async () => {
     const file = jot()
     const setup = await renderEditor(file)
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
-      focusName(setup)
+      focusSearch(setup)
+      setup.mockInput.pressKey("END")
       await setup.flush()
-      expect(renameButtonBg(setup)).toBe(8)
+      expect(labelBg(setup, "Rename")).toBe(8)
       setup.mockInput.pressArrow("right")
       await setup.flush()
-      expect(renameButtonBg(setup)).toBe(4)
+      expect(labelBg(setup, "Rename")).toBe(4)
       setup.mockInput.pressArrow("left")
       await setup.flush()
-      expect(renameButtonBg(setup)).toBe(8)
+      expect(labelBg(setup, "Rename")).toBe(8)
     } finally {
       setup.renderer.destroy()
     }
   })
 
-  test("right inside the filename moves the cursor instead", async () => {
+  test("typing filters the dropdown and Enter opens the highlighted jot", async () => {
+    const alpha = jot("", "alpha.txt")
+    const beta = jot("", "beta.txt")
+    let opened: string | null = null
+    const setup = await renderEditor(alpha, {
+      jots: summaries(alpha, beta),
+      onOpenJot: (path) => {
+        opened = path
+        return true
+      },
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("alpha"))
+      focusSearch(setup)
+      await setup.mockInput.typeText("be")
+      const frame = await setup.waitForFrame((value) => value.includes("beta"))
+      expect(frame.includes("alpha")).toBe(false)
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect<string | null>(opened).toBe(beta.path)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("Down moves the highlight before Enter opens", async () => {
+    const alpha = jot("", "alpha.txt")
+    const beta = jot("", "beta.txt")
+    let opened: string | null = null
+    const setup = await renderEditor(alpha, {
+      jots: summaries(alpha, beta),
+      onOpenJot: (path) => {
+        opened = path
+        return true
+      },
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("alpha"))
+      focusSearch(setup)
+      await setup.flush()
+      setup.mockInput.pressArrow("down")
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect<string | null>(opened).toBe(beta.path)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("Escape clears the query", async () => {
     const file = jot()
     const setup = await renderEditor(file)
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
-      focusName(setup)
-      setup.mockInput.pressKey("HOME")
-      setup.mockInput.pressArrow("right")
+      focusSearch(setup)
+      await setup.mockInput.typeText("abc")
+      await setup.waitForFrame((value) => value.includes("abc"))
+      setup.mockInput.pressEscape()
+      // A lone Escape waits for the input parser's deadline.
+      await new Promise((resolve) => setTimeout(resolve, 20))
       await setup.flush()
-      expect(renameButtonBg(setup)).toBe(8)
+      expect(setup.captureCharFrame().includes("abc")).toBe(false)
     } finally {
       setup.renderer.destroy()
     }
   })
 
-  test("ArrowDown with a taken name keeps focus in the bar", async () => {
+  test("an unmatched query creates a jot with the typed name", async () => {
+    const file = jot()
+    let created: string | null = null
+    const setup = await renderEditor(file, {
+      onCreateNamedJot: (name) => {
+        created = name
+        return true
+      },
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      focusSearch(setup)
+      await setup.mockInput.typeText("fresh")
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect<string | null>(created).toBe("fresh")
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("the action button flips to New file for an unmatched query", async () => {
+    const file = jot()
+    let created: string | null = null
+    const setup = await renderEditor(file, {
+      onCreateNamedJot: (name) => {
+        created = name
+        return true
+      },
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("Rename"))
+      focusSearch(setup)
+      await setup.mockInput.typeText("fresh")
+      focusAction(setup)
+      await setup.waitForFrame((value) => value.includes("New file"))
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect<string | null>(created).toBe("fresh")
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("the action button opens an exactly-typed jot", async () => {
+    const alpha = jot("", "alpha.txt")
+    let opened: string | null = null
+    const setup = await renderEditor(alpha, {
+      jots: summaries(alpha),
+      onOpenJot: (path) => {
+        opened = path
+        return true
+      },
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("alpha"))
+      focusSearch(setup)
+      await setup.mockInput.typeText("alpha")
+      focusAction(setup)
+      await setup.waitForFrame((value) => value.includes("Open"))
+      setup.mockInput.pressEnter()
+      await setup.flush()
+      expect<string | null>(opened).toBe(alpha.path)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("Rename opens the rename form and Cancel returns to search", async () => {
+    const file = jot()
+    const setup = await renderEditor(file)
+    try {
+      await setup.waitForFrame((value) => value.includes("Rename"))
+      focusSearch(setup)
+      focusAction(setup)
+      setup.mockInput.pressEnter()
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      setup.mockInput.pressEscape()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await setup.flush()
+      const frame = setup.captureCharFrame()
+      expect(frame.includes("Rename:")).toBe(false)
+      expect(frame.includes("note.txt")).toBe(true)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("saving the rename form renames the file", async () => {
+    const file = jot()
+    let renamed: RenamedJot | null = null
+    const setup = await renderEditor(file, {
+      onRenamed: (next) => (renamed = next),
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Rename")
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      setup.mockInput.pressKey("END")
+      for (let i = 0; i < "note.txt".length; i++)
+        setup.mockInput.pressBackspace()
+      await setup.mockInput.typeText("renamed")
+      await clickLabel(setup, "Save")
+      await setup.waitForFrame((value) => value.includes("renamed"))
+      const next = renamed as RenamedJot | null
+      expect(next?.name).toBe("renamed.txt")
+      expect(existsSync(file.path)).toBe(false)
+      expect(existsSync(join(dirname(file.path), "renamed.txt"))).toBe(true)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("a taken name keeps the rename form and the file", async () => {
     const file = jot()
     writeFileSync(join(dirname(file.path), "taken.txt"), "other")
     const setup = await renderEditor(file)
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
-      await editName(setup, "taken")
-      setup.mockInput.pressArrow("down")
+      await clickLabel(setup, "Rename")
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      setup.mockInput.pressKey("END")
+      for (let i = 0; i < "note.txt".length; i++)
+        setup.mockInput.pressBackspace()
+      await setup.mockInput.typeText("taken")
+      setup.mockInput.pressEnter()
       await setup.waitForFrame((value) =>
         value.includes("Could not rename file"),
       )
@@ -274,24 +443,67 @@ describe("Editor", () => {
     }
   })
 
+  test("saving an unchanged name returns to the search", async () => {
+    const file = jot()
+    let renames = 0
+    const setup = await renderEditor(file, {
+      onRenamed: () => (renames += 1),
+    })
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Rename")
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      setup.mockInput.pressEnter()
+      await setup.waitForFrame((value) => !value.includes("Rename:"))
+      expect(renames).toBe(0)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("an empty rename draft shows an error and keeps the form", async () => {
+    const file = jot()
+    const setup = await renderEditor(file)
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Rename")
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      setup.mockInput.pressKey("END")
+      for (let i = 0; i < "note.txt".length; i++)
+        setup.mockInput.pressBackspace()
+      setup.mockInput.pressEnter()
+      const frame = await setup.waitForFrame((value) =>
+        value.includes("Enter a file name"),
+      )
+      expect(frame.includes("Rename:")).toBe(true)
+      expect(existsSync(file.path)).toBe(true)
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("clicking the text area leaves the rename form", async () => {
+    const file = jot()
+    const setup = await renderEditor(file)
+    try {
+      await setup.waitForFrame((value) => value.includes("note.txt"))
+      await clickLabel(setup, "Rename")
+      await setup.waitForFrame((value) => value.includes("Rename:"))
+      await setup.mockMouse.click(5, 8)
+      await setup.waitForFrame((value) => !value.includes("Rename:"))
+      await setup.mockInput.typeText("typed")
+      await setup.waitForFrame((value) => value.includes("typed"))
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
   test("reports the text area's text as it changes", async () => {
     const file = jot()
     let latest = ""
-    const setup = await testRender(
-      () => (
-        <Editor
-          file={file}
-          active={true}
-          error={null}
-          onRenamed={() => undefined}
-          onContentChange={(content) => (latest = content)}
-          onSaved={() => undefined}
-          onDeleted={() => undefined}
-          onFocusContent={() => undefined}
-        />
-      ),
-      { width: WIDTH, height: HEIGHT },
-    )
+    const setup = await renderEditor(file, {
+      onContentChange: (content) => (latest = content),
+    })
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
       await setup.mockInput.typeText("draft")
@@ -305,21 +517,7 @@ describe("Editor", () => {
   test("a successful Save reports the write to the owner", async () => {
     const file = jot()
     let saves = 0
-    const setup = await testRender(
-      () => (
-        <Editor
-          file={file}
-          active={true}
-          error={null}
-          onRenamed={() => undefined}
-          onContentChange={() => undefined}
-          onSaved={() => (saves += 1)}
-          onDeleted={() => undefined}
-          onFocusContent={() => undefined}
-        />
-      ),
-      { width: WIDTH, height: HEIGHT },
-    )
+    const setup = await renderEditor(file, { onSaved: () => (saves += 1) })
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
       await setup.mockInput.typeText("kept")
@@ -337,21 +535,7 @@ describe("Editor", () => {
   test("Save without edits writes nothing and reports nothing", async () => {
     const file = jot()
     let saves = 0
-    const setup = await testRender(
-      () => (
-        <Editor
-          file={file}
-          active={true}
-          error={null}
-          onRenamed={() => undefined}
-          onContentChange={() => undefined}
-          onSaved={() => (saves += 1)}
-          onDeleted={() => undefined}
-          onFocusContent={() => undefined}
-        />
-      ),
-      { width: WIDTH, height: HEIGHT },
-    )
+    const setup = await renderEditor(file, { onSaved: () => (saves += 1) })
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
       // Text area → Save, then Enter activates it.
@@ -382,7 +566,9 @@ describe("Editor", () => {
   test("Enter on the default Cancel keeps the file", async () => {
     const file = jot()
     let deletes = 0
-    const setup = await renderEditor(file, () => (deletes += 1))
+    const setup = await renderEditor(file, {
+      onDeleted: () => (deletes += 1),
+    })
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
       // Text area → Save → Delete, then Enter opens the dialog; Enter
@@ -403,7 +589,9 @@ describe("Editor", () => {
   test("Escape cancels the confirmation and keeps the file", async () => {
     const file = jot()
     let deletes = 0
-    const setup = await renderEditor(file, () => (deletes += 1))
+    const setup = await renderEditor(file, {
+      onDeleted: () => (deletes += 1),
+    })
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
       await clickLabel(setup, "Delete")
@@ -424,9 +612,11 @@ describe("Editor", () => {
   test("right focuses Yes and Enter confirms", async () => {
     const file = jot()
     let deletes = 0
-    const setup = await renderEditor(file, () => {
-      rmSync(file.path)
-      deletes += 1
+    const setup = await renderEditor(file, {
+      onDeleted: () => {
+        rmSync(file.path)
+        deletes += 1
+      },
     })
     try {
       await setup.waitForFrame((value) => value.includes("note.txt"))
