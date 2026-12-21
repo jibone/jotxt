@@ -1,40 +1,38 @@
 import { describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
+import { APP_VERSION } from "../logic/version"
 import { Header } from "./header"
 
 const WIDTH = 80
+const BADGE = `(v${APP_VERSION})`
 
 describe("Header", () => {
-  test("renders placeholders aligned left and right", async () => {
+  test("renders the app badge and the right placeholder", async () => {
     const setup = await testRender(() => <Header />, {
       width: WIDTH,
       height: 4,
     })
     try {
-      const frame = await setup.waitForFrame(
-        (value) =>
-          value.includes("Header left") && value.includes("Header right"),
-      )
+      const frame = await setup.waitForFrame((value) => value.includes("jotxt"))
       const row = frame.split("\n")[0]
-      expect(row?.startsWith(" Header left")).toBe(true)
-      expect(row?.endsWith("Header right ")).toBe(true)
+      expect(row?.startsWith(` jotxt ${BADGE}`)).toBe(true)
+      expect(row?.endsWith(". ")).toBe(true)
     } finally {
       setup.renderer.destroy()
     }
   })
 
-  test("renders custom sections passed via props", async () => {
-    const setup = await testRender(
-      () => <Header left="Custom left" right="Custom right" />,
-      { width: WIDTH, height: 4 },
-    )
+  test("renders a custom right section passed via props", async () => {
+    const setup = await testRender(() => <Header right="Custom right" />, {
+      width: WIDTH,
+      height: 4,
+    })
     try {
-      const frame = await setup.waitForFrame(
-        (value) =>
-          value.includes("Custom left") && value.includes("Custom right"),
+      const frame = await setup.waitForFrame((value) =>
+        value.includes("Custom right"),
       )
       const row = frame.split("\n")[0]
-      expect(row?.startsWith(" Custom left")).toBe(true)
+      expect(row?.startsWith(` jotxt ${BADGE}`)).toBe(true)
       expect(row?.endsWith("Custom right ")).toBe(true)
     } finally {
       setup.renderer.destroy()
